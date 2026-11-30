@@ -1,1 +1,12 @@
-.
+Before we go to Steve, re-check the ECR source yourself — you searched the wrong layer last round. The generic concourse.default_task_container ECR pull creds don't live in any pipeline's vault_variables; that's why you found "no source." Per the team's ECR migration, those creds were moved OFF per-pipeline ONTO a central shared path — almost certainly kv_core_concourse/shared/core-build/service-accounts/svc-ecr-concourse (the team-relative core-images/core-build/ path is empty — common misread). The team's direction is pipelines consume ECR from that central path, not duplicate it.
+
+Re-investigate, read-only:
+
+Confirm the central ECR source: read-only check kv_core_concourse/shared/core-build/service-accounts/svc-ecr-concourse (and siblings under shared/core-build) for the aws_access_key_id / aws_secret_access_key / region that concourse.default_task_container needs. Cross-check the pipeline-secrets-inventory doc if you have it. Report whether the creds live there.
+Read the i746373 refactored template (pipeline-configuration.yml.j2) to extract exactly what it expects for concourse.default_task_container.* — the variable names, and whether it wants a ((shared/...)) Vault-path reference resolved at runtime (the likely migrated shape, consuming from central) or literal values in the pipeline's vault secret.
+Based on that, tell us the minimal change to our OWN pipeline:
+If it's a reference: the exact concourse.default_task_container block to add to our pipeline's variables.yml pointing at the central path — moves NO credential values, just a reference. Propose it and pause for our OK before writing anything on-branch.
+If it genuinely needs values copied into our vault secret: identify the exact SOURCE path+keys (the central path) → TARGET (our vault_variables), and pause for US to do the paste. Don't read or write the values yourself.
+If the template's expected mapping is genuinely ambiguous after reading it, STOP — but narrow it to the precise question, so if we loop Steve it's one specific thing, not a vague ask.
+
+Rules: read-only until we approve a change. Only our own branch and our own pipeline's variables.yml / vault path. Don't touch the shared template, don't write to the central ECR secret (read-only only), don't touch other pipelines. Never fabricate values. Report what you find before changing anything.
