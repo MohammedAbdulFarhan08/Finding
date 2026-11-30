@@ -1,38 +1,13 @@
-I'm building Playwright (TypeScript) UI automation for the Sanctioned Provider (SPS) web app.
-This is a RECON step only. Do NOT scaffold the framework yet. Do NOT click Save, Delete,
-or anything that changes data. Report back on each item:
+Two separate investigations of the ARM nessus blocker reached opposite conclusions. Rework this and settle it with verified facts, not assertion.
 
-1. Toolchain
-   - node and npm versions; output of `npm config get registry`
-   - Does `npm view @playwright/test version` work (public npm reachable, or proxy/JFrog needed)?
-   - Is Microsoft Edge installed (version/path)? We'll use channel 'msedge', so do NOT run
-     `npx playwright install`.
-   - Installed SQL Server ODBC drivers (PowerShell: Get-OdbcDriver | ? Name -like '*SQL*').
+Conclusion A: Tenable never built 10.9.0 for arm64 — 11.2.4 is the only version with an arm64 Linux agent — so matching 10.9.0 is impossible, and this is now a manager/agent compatibility decision.
 
-2. Scratch setup in C:\Users\cs221954\repos\sps-recon:
-   npm init -y; npm i -D @playwright/test typescript; npm i mssql msnodesqlv8
+Conclusion B: we need NessusAgent-10.9.0-ubuntu1604_aarch64.deb, it exists, the role's already pinned to 10.9.0 to match the amd64 agent, and that file just needs to land in packages/tenable/; 11.2.4 is newer than our 10.12.5 manager and won't register.
 
-3. DB check: tiny node script, Windows (trusted) auth via msnodesqlv8, to
-   crt_72.sql.caresource.corp\CRT_72, running:
-   SELECT TOP 1 * FROM HPTSSPSDB.External.vw_MasterSanctionedList_Advanced
-   Report success or the exact error.
+Both can't be true. The single factual question underneath: does Tenable actually publish a Nessus Agent at a version ≤ our 10.12.5 manager FOR arm64/aarch64, for the distros we need — Ubuntu, RHEL el10, SLES suse15?
 
-4. App + login (IMPORTANT: never ask me for my password, never type or store credentials):
-   - Launch Edge HEADED (channel 'msedge') and open http://daycrtprvweb11a:23020/
-   - Stop at the login screen. Snapshot it to recon/login.md and tell me what kind it is:
-     an HTML form (list the field labels/ids and the submit button), an SSO redirect
-     (Okta/Entra/ADFS: give the URL it redirects to), or a browser-native Windows popup.
-     Is there MFA?
-   - Then call page.pause() and let ME log in manually in that browser window.
-   - After I'm in, continue with item 5 in the same session.
+Do not infer the answer from the role's expected filename (that's a derived string, not proof the artifact exists), and do not infer it from the fact that Steve's one download off tenable.com/downloads/nessus-agents only returned 11.2.4. Verify against primary sources: Tenable's agent downloads / older-versions listing, and Tenable's agent-to-manager compatibility matrix.
 
-5. Page structure, for Home, Search, Add, Audit, Reports (navigate via the left menu):
-   - Save `await page.locator('body').ariaSnapshot()` to recon/<page>.md
-   - List every form control: label, role, id/name, data-testid (if any)
-   - Search: run ONE read-only search (Type NPI, value 1023511839). Capture the results
-     table structure. Click the Value hyperlink, snapshot the popup, then CLOSE it
-     WITHOUT clicking Delete.
-   - Reports: list the report links. Don't download yet.
-   - Is it Blazor (look for _framework/blazor.*.js / SignalR)? Are element IDs stable or generated?
+Facts to hold: manager is on 10.12.5; the amd64 agent is pinned to 10.9.0 in the role; all four ARM images are staged and build-held on this; Steve's download had arm64 only for el8/el9/ubuntu1804 at 11.2.4, and no el10 or suse15 arm64 at all.
 
-6. Give me a summary plus the recon/*.md files.
+I want: (1) the verified answer on whether a ≤10.12.5 arm64 agent exists for each of ubuntu / el10 / suse15; (2) what the compatibility matrix actually says about an agent being a major version newer than the manager — truly unsupported, or just not recommended; (3) whether arm64 can run a different version than amd64 if needed; (4) a reconciled recommendation. If you can't verify a point from available sources, say so plainly and state exactly what needs checking (e.g. the Tenable older-versions page behind the login) — don't assert. Investigate and lay out the risk before proposing any change; don't change anything yet.
