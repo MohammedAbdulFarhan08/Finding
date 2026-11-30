@@ -1,9 +1,0 @@
-Same plan as before — bring our pipeline's secret to the new migrated concourse/gardener shape so the build clears interpolation — but I handle the actual credential copy, not you. You identify and instruct; I paste.
-
-Find a pipeline already migrated to the new concourse/gardener shape under i746373 (the aws-commercial pre-release pipeline Steve verified green is the reference). Confirm — by key structure/naming, read-only — that it has the concourse.default_task_container.* block, and that it reads as the generic container-pull / task-container credential (same across pipelines), not a pipeline-specific value. If it looks pipeline-specific, STOP and tell us.
-Identify our target: our own pipeline's secret (kv_core_concourse/core-images/aws-commercial-testing-c5425849-aarch64/vault_variables), and the exact keys that are missing versus the migrated shape.
-Do NOT read the secret values or write them yourself. Instead, give us a precise instruction: the exact SOURCE path + keys to copy from, the exact TARGET path + keys to paste into — field by field — and any identifier that needs swapping. Then PAUSE and ask us to do the copy/paste in Vault ourselves and confirm back. Wait for our confirmation before doing anything else.
-After we confirm the secret's in place: re-apply the pipeline (pt) so Concourse picks it up, then re-trigger the ubuntu-24.04 Base ARM build on the branch.
-Watch and report: the nessus-agent install step (11.2.4 ubuntu1804_aarch64 on Ubuntu 24.04 arm64), the Nessus scan step (agent link to the manager — our compat signal), and whether it reaches AMI.
-
-Rules: only our own isolated pipeline path — don't touch the shared template, shared paths, or other pipelines. You identify and instruct on the creds; we paste them. Never fabricate values. On any failure, capture the exact stage + error and STOP, no blind retries. Report where it lands.
