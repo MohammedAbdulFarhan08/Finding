@@ -1,7 +1,39 @@
-also while i've got you — hit a blocker on the bare-metal ARM Ubuntu build (SCSEC-9154), and it's a mirror thing i need your call on. turns out there are two arm64 trees in the bucket: our reroute (from the Base ARM fix) points at default-ports, which is stale — python3.12/venv only up to -0ubuntu0.17, last synced ~Nov 2. the sibling default-arm64 has the matched -0.18 set. the 24.04.5 arm64 ISO ships python3.12 -0.18, so apt can't match default-ports' -0.17 venv → broken packages. not our code, just reading the stale tree.
+Steve made the call: go with A — default-arm64 is the canonical arm64 tree. Repoint
+our arm64 apt reroute from default-ports → default-arm64 to unblock the bare-metal ARM
+build (it died at openstack-cli's venv on the default-ports -0.17 / ISO -0.18 skew).
 
-your call which one's canonical:
-A) repoint the reroute to default-arm64 (current + self-consistent, unblocks now)
-B) you sync default-ports arm64 up to -0.18, reroute stays as-is
+How to go about it:
 
-and heads up — this same reroute's in the Base ARM MR too. Base only builds green because it installs no venv, so it's quietly on default-ports as well. whichever you say is canonical i'll point both at it. which do you want?
+1. VERIFY BEFORE YOU REPOINT (read-only). Confirm default-arm64 actually carries
+   everything the build pulls — the components (main/universe, plus restricted/multiverse
+   if we route them) across the suites we reroute (noble / noble-updates / noble-security,
+   and backports if applicable). Do NOT repoint onto a tree that's missing a component or
+   suite that default-ports had. If anything's missing, STOP and tell me — that changes
+   the picture.
+
+2. Apply the repoint on the metal branch (c5425849-arm-metal) — the aarch64 branch of the
+   reroute in repository-management (the same emission point you fixed for Base), amd64
+   untouched and byte-identical.
+
+3. Apply the SAME repoint to the Base ARM reroute on c5425849-ubuntu24-arm. That reroute
+   is in the MR-bound Base fix and currently points at default-ports too; Steve just made
+   default-arm64 canonical, so both need to point there. Base only builds green today
+   because it installs no venv — so it's quietly sitting on the stale tree.
+
+4. Rebuild metal (re-run the Ubuntu gate — no secret/bake change, it continues from the
+   venv step). A green run THROUGH openstack-cli venv is the proof that default-arm64
+   resolves clean for the hard case, which also de-risks the Base reroute (Base only pulls
+   main, so if venv's clean, Base is safe). Watch qemu-build-host when you finally reach it
+   — still untested on aarch64.
+
+5. Base re-validation: tell me whether you think Base needs its own rebuild on default-arm64
+   before its MR merges, or whether the metal venv-green is sufficient proof (Base being a
+   strict subset). Your call to recommend, mine to decide — don't rebuild Base without my go.
+
+Discipline as always: verify/investigate first, stage on the branches, no commit beyond the
+repoint, no blind retry, report back with what you changed + the build result.
+
+Side context (not the task): Steve wants me to learn the repo-sync side — if you happen to
+see how default-arm64 vs default-ports get populated / why default-ports went stale while
+you're in repository-management, jot it down. Don't go chase it; the repoint + rebuild is
+the job.
