@@ -1,9 +1,7 @@
-1. Scrap & recreate both old c5425849-arm-metal branches — YES. They're on wrong bases and carry the dead 10.9.0/ubuntu1604 arm64 nessus that we proved never existed. Delete them local and remote (nothing's merged, no MR points at them), then recreate clean per the plan.
+also while i've got you — hit a blocker on the bare-metal ARM Ubuntu build (SCSEC-9154), and it's a mirror thing i need your call on. turns out there are two arm64 trees in the bucket: our reroute (from the Base ARM fix) points at default-ports, which is stale — python3.12/venv only up to -0ubuntu0.17, last synced ~Nov 2. the sibling default-arm64 has the matched -0.18 set. the 24.04.5 arm64 ISO ships python3.12 -0.18, so apt can't match default-ports' -0.17 venv → broken packages. not our code, just reading the stale tree.
 
-2. Branching conflict — do option (a): one-time hook lift for the single git switch -c c5425849-arm-metal origin/c5425849-ubuntu24-arm, then the hook goes back on. Do NOT permanently teach the wrapper to take a base — that loosens the exact guardrail that stops wrong-base branches (which is how your old arm-metal branches got messed up). Branching off main + cherry-picking the 6 commits is the other option and it's wrong — that recreates the duplicate-hash mess. Native inheritance off the ubuntu24-arm tip is the whole point; the commits dedupe on rebase after Base merges. Merge order: Base ARM MR goes in first, then metal rebases onto main.
+your call which one's canonical:
+A) repoint the reroute to default-arm64 (current + self-consistent, unblocks now)
+B) you sync default-ports arm64 up to -0.18, reroute stays as-is
 
-3. openstack_metal — keep [aws_metal] only for this run. Phase-1 aws_metal, same prove-one-clean discipline as Base; add openstack_metal + openstack_metal_name in Phase 2. And treat this exactly like Base: the image-list / test-pointer / vault changes are TEST-ONLY, not part of the MR — the only mergeable deliverable is the roles branch.
-
-4. Confirm-before-bake — yes, don't assert blind, agreed. The consumption-point check (where arm_instance_ip/instance_user is read in pipelines/concourse) needs no secret — just read it once local is updated to main. For the vault secret itself: I'll handle the copy (John's aws-metal-testing/vault_variables → our c5425849 path, adding arm_instance_ip: qemu-arm.images.scs.sap) the usual way, or I'll vault-login you so you can read + verify the shape — either way, don't bake until the consumption point is confirmed against the updated tree.
-
-One reminder to carry: the mergeable roles delta = the inherited base fixes + your install-packer.yml qemu arch-conditional, bundled per workflow. Everything infra/image-list/vault stays test-only, same boundary as Base.
+and heads up — this same reroute's in the Base ARM MR too. Base only builds green because it installs no venv, so it's quietly on default-ports as well. whichever you say is canonical i'll point both at it. which do you want?
