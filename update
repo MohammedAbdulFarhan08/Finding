@@ -1,31 +1,44 @@
-Change of plan — we're fixing this ourselves via the repo sync, not kicking it back to
-Steve. He pointed us at the repo sync exactly so we own this. Investigate first, change
-nothing yet.
+Goal: get SLES 16 (SCSEC-8697) ready to merge for the December release. The gate's clear —
+Nov release is done, John gave the merge-go, Steve said it lands in Dec, main's open. The
+SLES 16 work itself is DONE and was validated (build #40: 63 InSpec pass / 3 fail, and those
+3 are other-owners' — aide/maxlogins = Ram's STIG, suse-single-file = Steve's mirror — NOT
+ours to chase). Cross-cloud validated across the CDN2 partitions.
 
-Goal: understand the repo-sync mechanism well enough to bring default-ports' arm64 tree
-current — pull the -0.18 python3.12 / python3.12-venv set into it. default-ports already
-serves its pool and only lacked that set, so this is the B path and it's self-serviceable
-IF we can run the sync.
+The catch: our cleanup + rebase was done ~Nov 18, but main has moved a lot since — John's
+per-build STS / vault-vars refactor just merged (the ((shared/*)) cred-sourcing shape,
+per-build STS tokens, dropped static keys). So our Nov-18 rebase is STALE. Before we merge,
+the branches need a fresh rebase onto current main + a confirming build — same
+rebase-and-revalidate we just did on ARM, because the STS change is exactly what shifts
+under us.
 
-Investigate and report (read-only):
-1. How does the ubuntu24 arm64 default-ports tree get populated? Find the repository-sync
-   pipeline/mechanism in repository-management that feeds it — what runs it, on what
-   schedule, from what upstream, into which bucket/pool.
-2. Why did default-ports lag since ~Nov 2 — manual sync, scheduled-and-broken, or just not
-   run? (This is the root-cause understanding Steve wants me to have.)
-3. Can WE run it — do we have the access/trigger to sync default-ports ourselves, or does
-   it need creds/permission we don't have?
-4. Scope / blast-radius / runtime — full-tree sync (slow, pulls everything) or can it be
-   scoped? default-ports is shared, so what else uses it and what would a sync touch?
-   Roughly how long?
+Branches (all c5425849-sles16): packer, ansible/roles, ansible/playbooks, infrastructure.
 
-Do NOT run the sync or revert anything yet — map the mechanism and tell me whether B is
-something we can execute ourselves, with the plan (revert the repoint to default-ports on
-both branches, run the sync, rebuild metal).
+INVESTIGATE FIRST — don't rebase yet. Report:
+1. How far behind current main each of the 4 branches is now, and what the fresh-rebase
+   conflicts look like — especially infrastructure against the STS/vault-vars refactor
+   (pipeline config / cred-sourcing), and packer against anything new in the templates.
+2. Whether the SLES 16 test pipeline's cred-sourcing still resolves under the new
+   ((shared/*)) shape, or whether its secret needs the new shape (same class as the ARM
+   vault issue — if a shared path's involved, read-only confirm, don't hand-write shared;
+   flag it).
+3. State of the pre-MR cleanup items after a fresh rebase: AVC dump stripped from all 4
+   packer templates; test-only pointers reset (test_c5425849_build.yml → main, the test
+   image-list incl. the azure addition, the test-only packer pointer); harden.yml SLES-15
+   STIG block restored as major=='15'-gated (CRITICAL — if it's not gated, merging strips
+   STIG from SLES-15 prod); the collectd test-only guards.
 
-If you hit a genuine wall — no access to run the sync, or the only real path is publishing
-default-arm64's pool (A, infra we don't control) — say so clearly and we'll make ONE
-specific ask to Steve (access, or publish the pool), not hand the whole thing back to him.
+Then PROPOSE the plan (rebase order, conflict approach, cleanup, confirming build) and WAIT
+for my go before rebasing or pushing.
 
-The repoint commits to default-arm64 are still on both branches (3bde044d8 metal,
-f8723c9d0 Base) — leave them for now; we revert if we go B. Nothing's merged, no rush.
+Once I approve → fresh rebase all 4 onto main, do the cleanup, then run ONE confirming SLES
+16 cHost build (aws-com) to prove it still builds green on the post-STS base. Pipeline bake
+gotcha applies (same as ARM): after rebasing infra, update local pipelines/concourse to main
++ re-apply with pt before the build, so it bakes the new ((shared/*)) shape, not a stale
+template.
+
+Green confirming build → we bundle roles+packer+infra+inspec and I raise the MRs (John's
+bundling rule). Nothing merges without my go.
+
+Discipline: investigate → propose → approve → execute. Stage on the branches, no force-push
+without flagging, no blind merge. If the rebase or build turns up anything unexpected (esp.
+STS-related), STOP and report.
