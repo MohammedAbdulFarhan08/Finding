@@ -1,71 +1,9 @@
-TASK: Build the Bare Metal ARM Ubuntu 24 image — SCSEC-9154. Investigate-first,
-stage on a branch, nothing to main, no MR without my explicit go-ahead.
+1. Scrap & recreate both old c5425849-arm-metal branches — YES. They're on wrong bases and carry the dead 10.9.0/ubuntu1604 arm64 nessus that we proved never existed. Delete them local and remote (nothing's merged, no MR points at them), then recreate clean per the plan.
 
-── CONTEXT: we just finished Ubuntu 24.04 Base ARM (SCSEC-8912) ──
-Built GREEN end-to-end, produced a bootable Graviton AMI
-(Golden-ARM-CDN2-SCS-Ubuntu-24.04-Base, ami-0435b211de095cfa5), boot-validated.
-ALL the base-layer ARM fixes already exist and are MR-READY (NOT merged yet) on
-roles branch `c5425849-ubuntu24-arm` (tip 24a34ebfa, 0 behind main).
+2. Branching conflict — do option (a): one-time hook lift for the single git switch -c c5425849-arm-metal origin/c5425849-ubuntu24-arm, then the hook goes back on. Do NOT permanently teach the wrapper to take a base — that loosens the exact guardrail that stops wrong-base branches (which is how your old arm-metal branches got messed up). Branching off main + cherry-picking the 6 commits is the other option and it's wrong — that recreates the duplicate-hash mess. Native inheritance off the ubuntu24-arm tip is the whole point; the commits dedupe on rebase after Base merges. Merge order: Base ARM MR goes in first, then metal rebases onto main.
 
-The bare-metal image = "Ubuntu 24.04 Base + the qemu-build-host role", so it
-INHERITS every one of those fixes. DO NOT re-solve them. Create your bare-metal
-branch OFF `c5425849-ubuntu24-arm` so you pick them up:
-  • base/tasks/uefi-packages.yml → grub-efi-arm64 on aarch64
-  • repository-management → default→default-ports reroute for arm64 (Ubuntu
-    serves arm64 from the ports tree, not default/)
-  • aws-ssm-agent + aws-cloudwatch-agent → arm64 URLs
-  • nessus-agent → ARCH-SPLIT: arm64 = NessusAgent-11.2.4-ubuntu1804_aarch64.deb,
-    amd64 stays 10.9.0/ubuntu1604 byte-identical. This is SETTLED — 10.9.0 was
-    never built for arm64; the 10.12.x manager DOES accept 11.2.4 (proven by the
-    Base build's InSpec scan + Graviton boot-test). Do NOT re-investigate nessus.
-(When the Base MR eventually merges to main, rebase this branch onto main and the
-duplicate commits drop out. It's expected that you're building on an unmerged branch.)
+3. openstack_metal — keep [aws_metal] only for this run. Phase-1 aws_metal, same prove-one-clean discipline as Base; add openstack_metal + openstack_metal_name in Phase 2. And treat this exactly like Base: the image-list / test-pointer / vault changes are TEST-ONLY, not part of the MR — the only mergeable deliverable is the roles branch.
 
-── WHAT'S NET-NEW for bare-metal (the only real delta) ──
-• It's the Ubuntu-24.04 QEMU image-list row: cloud_partition [aws_metal,
-  openstack_metal], architecture must include aarch64 (John left the ARM change
-  OFF — you ADD it), create_image true, enable_fips true. Name
-  Golden-...-Ubuntu-24.04-QEMU; metal name Golden-Metal-CDN2-SCS-Ubuntu-24.04-QEMU.
-  Phase 1 = aws_metal ONLY.
-• The qemu-build-host role is applied by a packer dynamic provisioner gated on
-  regexall("(?i)qemu", var.image_name) — it runs because QEMU is in the name.
-  This role is the new surface area.
-• ⚠️ John's warning: the qemu-build-host role has UNTESTED tasks he added by hand
-  on the x86 hosts without testing (e.g. config-logrotate.yml hourly timer
-  override, config-dirty-pages.yml writeback sysctls). Treat it as UNTESTED on
-  aarch64 — if the build fails inside it, capture which task + the error and STOP.
-  Report it; don't assume green, don't blind-retry.
+4. Confirm-before-bake — yes, don't assert blind, agreed. The consumption-point check (where arm_instance_ip/instance_user is read in pipelines/concourse) needs no secret — just read it once local is updated to main. For the vault secret itself: I'll handle the copy (John's aws-metal-testing/vault_variables → our c5425849 path, adding arm_instance_ip: qemu-arm.images.scs.sap) the usual way, or I'll vault-login you so you can read + verify the shape — either way, don't bake until the consumption point is confirmed against the updated tree.
 
-── VAULT (aws-metal) ──
-• Copy John's aws-metal secret at core-images/aws-metal-testing/vault_variables
-  into our c5425849 path and ADD: "arm_instance_ip": "qemu-arm.images.scs.sap".
-  (The ec2-user instance_user swap is handled IN THE PIPELINE, temporary until a
-  golden ARM metal host exists — don't touch that.) ARM cluster =
-  qemu-arm.images.scs.sap.
-• Our number is c5425849 — John's boxes show c5406745; copy his but on c5425849.
-
-── ⚠️ PIPELINE BAKE GOTCHA (this cost us most of the last session — do NOT repeat) ──
-pt bakes the pipeline config from the LOCAL pipelines/concourse + packer tree at
-set-pipeline time. The team's vault-vars refactor (Steve i746373) is on main now
-— ((shared/*)) central refs. If your local tree is stale, pt bakes a pre-refactor
-template and the build ERRORS at config interpolation on vault_variables.
-BEFORE baking: update local pipelines/concourse + packer to main, rebase the infra
-branch onto main (new ((shared/*)) shape), THEN pt re-apply. Update-local + pt
-re-apply is REQUIRED — a plain trigger is not enough. Concourse/ECR creds are
-already central-ref'd on main.
-
-── BUILD ──
-`pt --clouds=aws-metal --code-prefix=$HOME/<your-tree> --arm`
-(pipeline aws-metal-testing-c5425849). aws-metal defaults TARGET_ARCHITECTURE
-x86_64; --arm sets aarch64. Watch stages; on fail capture stage+error and STOP.
-On green → boot-test on the ARM metal host before anything else.
-
-── DISCIPLINE ──
-Branch name = folder name (suggest tree/branch c5425849-arm-metal). Nothing direct
-to main. Investigate before changing. Stage on branch, report back with the branch
-+ exactly what you changed. No MR until I say so.
-
-FIRST: do NOT start editing. Recon the aws-metal pipeline, the Ubuntu-24.04 QEMU
-row, and the qemu-build-host role. Tell me the plan — what carries over from
-c5425849-ubuntu24-arm, what's net-new, and the exact image-list + vault changes —
-then WAIT for my go.
+One reminder to carry: the mergeable roles delta = the inherited base fixes + your install-packer.yml qemu arch-conditional, bundled per workflow. Everything infra/image-list/vault stays test-only, same boundary as Base.
