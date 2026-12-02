@@ -1,24 +1,25 @@
-Diagnose why lvm-var-resize fails on SLES 16 cHost — the per-boot /var resize isn't growing
-the PV to fill the scan disk (≥5 GiB unclaimed on /dev/sda). Config is already ruled out:
-scan disk is 100G (>~90G built partition), the per-boot script is deployed at
-/var/lib/cloud/scripts/per-boot/resize-script.sh, growpart is installed. So it's a genuine
-runtime gap on SLES 16's Agama layout (GPT: EFI 600MB + 2MB bios_grub + 90G LVM PV, VG
-system, PV at /dev/sda3). The fork we couldn't resolve read-only: is the per-boot script NOT
-EXECUTING on SLES 16, or is growpart FAILING on this GPT/bios_grub partition order?
+Read-only audit — change nothing. The SLES-16 enablement build surfaced lvm-var-resize
+failing on SLES 16 cHost (PV not growing to fill the disk). A separate diagnostic build is
+checking the SLES 16 runtime. Your job is the analytical side: does the STOI-15829 /var
+resize work have a latent gap that reaches beyond SLES 16 — could it silently fail to resize
+on OSes/variants that already shipped?
 
-Run ONE diagnostic build (SLES 16 cHost, aws-com) with a read-only late provisioner that
-captures, on the running scan instance:
-- lsblk + parted -l /dev/sda  (real partition table + order)
-- pvs / vgs / lvs             (is the PV filling the disk or short by ~10G?)
-- cloud-init-output.log + the per-boot cloud-init logs  (did resize-script.sh run at all?)
-- if it ran: the script's own output — which step (growpart / pvresize / lvextend) failed or
-  no-op'd, and the exact message
+Investigate and report:
+1. STOI-15829's actual validation scope — which OSes + variants did the green validation
+   (scan #5, 73/0) actually cover? Did it include ANY SLES? List what was in and out of the
+   test matrix.
+2. resize-var-lv.sh's assumptions — where could it silently no-op or fail on an untested
+   layout:
+   - cloud-id guard: when exactly does it skip? Could it skip in the scan environment on
+     some OSes?
+   - filesystem: the script runs xfs_growfs — what fs is /var on each OS (SLES 15/16 esp.:
+     xfs? btrfs?)? A non-xfs /var means the grow step no-ops.
+   - VG/PV/partition discovery: any assumption (partition numbering, nvme/sd naming,
+     GPT/bios_grub offset) that holds on the validated OSes but not SLES's Agama layout?
+   - the `|| true` guards: do any mask a real failure so the script "succeeds" without
+     resizing?
+3. Blast radius: which OSes/variants ON MAIN could be silently not-resizing right now beyond
+   SLES 16 — and is any of them one that shipped with STOI-15829 expecting the resize to work?
 
-DIAGNOSIS ONLY — do not touch resize-var-lv.sh or the control yet. Report: did the script
-run? If yes, which step broke and why (GPT/bios_grub ordering, the resize=false Agama PV,
-filesystem type, partition-number assumption, etc.)? Then propose the fix and WAIT for my go.
-
-Constraint for the fix (when we get there): resize-var-lv.sh is SHARED across
-chost/gardener-shoot/nvidia and all OSes. The fix must be SLES-16-safe and must NOT regress
-the resize on the OSes STOI-15829 already validated. Prefer a conditional/gated change over
-touching the common path.
+Report only. Do not touch resize-var-lv.sh, the control, or anything. I'll decide next steps
+from your findings + the SLES-16 diagnostic.
