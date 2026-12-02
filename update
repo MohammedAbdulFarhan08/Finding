@@ -1,14 +1,24 @@
-vault kv get -mount="kv_core_concourse" -field=private_key \
-  "core-images/shared/ssh-keys/core-images-user" > ~/.ssh/core-images-user
-chmod 600 ~/.ssh/core-images-user
+Status on the ARM mirror blocker: the default-arm64 pool is still behind its index
+— the .debs aren't landing even though repository-synchronization-apt-ubuntu24 runs
+every 6h. It's run several times since yesterday with the same result, so we are NOT
+triggering it again — another run just reproduces the same green-but-incomplete pass.
+It looks green because debmirror runs with ignore_errors: true, so it swallows the
+pool fetch failures and exits 0.
 
-# verify it parsed cleanly
-ssh-keygen -y -f ~/.ssh/core-images-user | head -c 40
+SSH to the repo-sync box is set up: `ssh ubuntu24-reposync` (ec2-user@3.151.131.252,
+core-images-user key), VPNs up.
 
+Goal: find WHY the default-arm64 pool .debs aren't landing. Read
+/var/log/debmirror-default-arm64.log from the latest run and look at the pool .deb
+fetches — the 403/404 pattern is the tell. Cross-check it against the debmirror
+config and our recent default-ports -> default-arm64 repoint. Work out whether it's:
+a wrong upstream path (possible fallout from the repoint), an arch/section filter
+excluding the arm64 pool, or ports.ubuntu.com genuinely not having those debs where
+debmirror expects them. Also confirm from Concourse when the job actually last ran —
+if it's NOT firing on the 6h schedule, that's a separate finding.
 
+Read-only: don't trigger the sync, don't edit the debmirror config, don't change
+anything on the server. Investigate, pin the root cause, propose the fix — implement
+nothing until I approve. Report back with what the log shows and your proposed fix.
 
-Host ubuntu24-reposync
-    HostName 3.151.131.252
-    User ec2-user
-    IdentityFile ~/.ssh/core-images-user
-    IdentitiesOnly yes
+If you can't reach the box over SSH, say so and I'll pull the log myself.
