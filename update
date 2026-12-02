@@ -1,6 +1,24 @@
-yes — but do the first-boot-keygen read-only check FIRST: confirm SLES 16 gets a
-99-scs-fips-keygen equivalent that regenerates FIPS host keys on first boot (and runs before
-sshd needs them), so SSHD_AUTO_KEYGEN=no doesn't ship an image with shared or missing host
-keys. show me the result. only if that's confirmed, write the gated SSHD_AUTO_KEYGEN=no task
-in host-keys.yml. if SLES 16 has no first-boot keygen, STOP — we need to solve that too
-before disabling auto-keygen.
+Diagnose why lvm-var-resize fails on SLES 16 cHost — the per-boot /var resize isn't growing
+the PV to fill the scan disk (≥5 GiB unclaimed on /dev/sda). Config is already ruled out:
+scan disk is 100G (>~90G built partition), the per-boot script is deployed at
+/var/lib/cloud/scripts/per-boot/resize-script.sh, growpart is installed. So it's a genuine
+runtime gap on SLES 16's Agama layout (GPT: EFI 600MB + 2MB bios_grub + 90G LVM PV, VG
+system, PV at /dev/sda3). The fork we couldn't resolve read-only: is the per-boot script NOT
+EXECUTING on SLES 16, or is growpart FAILING on this GPT/bios_grub partition order?
+
+Run ONE diagnostic build (SLES 16 cHost, aws-com) with a read-only late provisioner that
+captures, on the running scan instance:
+- lsblk + parted -l /dev/sda  (real partition table + order)
+- pvs / vgs / lvs             (is the PV filling the disk or short by ~10G?)
+- cloud-init-output.log + the per-boot cloud-init logs  (did resize-script.sh run at all?)
+- if it ran: the script's own output — which step (growpart / pvresize / lvextend) failed or
+  no-op'd, and the exact message
+
+DIAGNOSIS ONLY — do not touch resize-var-lv.sh or the control yet. Report: did the script
+run? If yes, which step broke and why (GPT/bios_grub ordering, the resize=false Agama PV,
+filesystem type, partition-number assumption, etc.)? Then propose the fix and WAIT for my go.
+
+Constraint for the fix (when we get there): resize-var-lv.sh is SHARED across
+chost/gardener-shoot/nvidia and all OSes. The fix must be SLES-16-safe and must NOT regress
+the resize on the OSes STOI-15829 already validated. Prefer a conditional/gated change over
+touching the common path.
