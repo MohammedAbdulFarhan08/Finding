@@ -1,25 +1,21 @@
-Read-only audit — change nothing. The SLES-16 enablement build surfaced lvm-var-resize
-failing on SLES 16 cHost (PV not growing to fill the disk). A separate diagnostic build is
-checking the SLES 16 runtime. Your job is the analytical side: does the STOI-15829 /var
-resize work have a latent gap that reaches beyond SLES 16 — could it silently fail to resize
-on OSes/variants that already shipped?
+Before anything else: John rotated the pipeline SSH keys this morning and merged the change to main. Any branch not rebased onto current main fails its builds on the new keys — so our c5425849-sles16 work is behind now and has to pick that up before the next build, or we'll get a key failure instead of the signal we actually want.
 
-Investigate and report:
-1. STOI-15829's actual validation scope — which OSes + variants did the green validation
-   (scan #5, 73/0) actually cover? Did it include ANY SLES? List what was in and out of the
-   test matrix.
-2. resize-var-lv.sh's assumptions — where could it silently no-op or fail on an untested
-   layout:
-   - cloud-id guard: when exactly does it skip? Could it skip in the scan environment on
-     some OSes?
-   - filesystem: the script runs xfs_growfs — what fs is /var on each OS (SLES 15/16 esp.:
-     xfs? btrfs?)? A non-xfs /var means the grow step no-ops.
-   - VG/PV/partition discovery: any assumption (partition numbering, nvme/sd naming,
-     GPT/bios_grub offset) that holds on the validated OSes but not SLES's Agama layout?
-   - the `|| true` guards: do any mask a real failure so the script "succeeds" without
-     resizing?
-3. Blast radius: which OSes/variants ON MAIN could be silently not-resizing right now beyond
-   SLES 16 — and is any of them one that shipped with STOI-15829 expecting the resize to work?
+Goal: rebase the c5425849-sles16 branch onto current origin/main across every repo it spans (packer, roles, playbooks, inspec, infra), picking up John's key rotation and nothing else. Back up the current branch tips first, same premr backup pattern as before. Rebase each repo; if any conflict comes up that's beyond the key rotation, stop and flag it rather than resolving blind. After the rebase, confirm each repo is 0 behind main and re-run pt against the feature tree so the pipeline re-bakes with the new keys.
 
-Report only. Do not touch resize-var-lv.sh, the control, or anything. I'll decide next steps
-from your findings + the SLES-16 diagnostic.
+Don't force-push and don't trigger a build yet. Report back: what rebased clean, any conflicts, and 0-behind confirmation on every repo. I'll give the go to push.
+
+
+
+
+We've root-caused the lvm-var-resize failure on cHost builds, and it is NOT the script — the script is correct. The finding: during create-golden the QEMU build guest has no IMDS, so cloud-init reports cloud-id=none, and resize-var-lv.sh's own guard deliberately skips the resize there (nothing to grow at build time). But the behavioral InSpec control lvm-var-resize asserts "the PV grew" even in that context, so it false-fails. On a real cloud boot (cloud-id=aws, scan-golden/deployed) the script runs and the control passes — that part is fine. So this is a test-context gap in the control, not a resize fault.
+
+Goal: gate the lvm-var-resize behavioral control so it only runs where the resize actually runs — mirror resize-var-lv.sh's own run-guard. The control's only_if should require a real cloud datasource (cloud-id not none/unknown/empty), and critically it must read the datasource the SAME way the script does — don't invent a separate detection, or the gate and the script's guard can drift and disagree.
+
+Constraints:
+- Do NOT touch the shared resize-var-lv.sh. It's correct and shared across chost/gardener-shoot/nvidia — zero runtime changes.
+- Leave the static lvm-var-resize-script-layout-agnostic control exactly as-is; it validates script correctness in every context and must keep doing so.
+- STOI-15829 is closed, so work on a fresh branch off current main (new ticket folder). Main already includes John's key rotation, so a fresh branch is current.
+
+This is OS-agnostic — it fixes the same latent false-fail for SLES 15 and Ubuntu cHost create-golden too, not just SLES 16. Treat it as a general correction to the STOI-15829 control.
+
+Investigate and propose first: show me the exact only_if change, how you're sourcing cloud-id to match the script, and your blast-radius read — confirm no context that passes today would start skipping or failing. Don't commit or push. Then validate: a cHost create-golden build should show lvm-var-resize SKIP (not fail), and it must still assert/pass where the resize runs. Report back before raising anything.
