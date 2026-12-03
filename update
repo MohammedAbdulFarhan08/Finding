@@ -1,20 +1,9 @@
-Steve has reviewed all 5 SLES 16 enablement MRs and left comments across them (he's a
-required reviewer). Go through everything he's raised and work it end to end.
+Go with option B. We're making SELinux enforcement explicit on SLES 16 rather than leaning on the kernel default we only inferred — it's a hardened golden image, so enforcement should be declared, not inherited. Steve's R3 catch was half right and that's the framing for the fix.
 
-Investigate first: pull every comment and thread from all 5 MRs and dig into each one
-properly. Use whatever you need — the repos, the build and scan history, the actual
-Agama/install behaviour — to judge whether each point is a real issue, a worthwhile
-hardening, or a misread, and reconcile his concerns against what the builds have
-actually shown. Weigh blast radius for anything touching shared or cross-OS code.
+Do the following:
 
-Then resolve: once you've looked at everything, address each comment — make the fix
-where it's warranted or where it's a safe hardening worth taking, and where you don't
-change something, have a clear evidence-based reason. Run a re-validation build for any
-change that needs one. Reply to each of Steve's threads courteously — take good catches
-gracefully, and where the evidence says it's fine, show the evidence rather than just
-pushing back.
-
-Before anything lands on the MRs or any thread gets resolved, report back with what you
-found across all five and how you're handling each — then go ahead once I've had a
-look. You've got the access and the context, so use your judgment on the how; I just
-want eyes on the plan before it hits MRs going into main.
+Fix the grub config so security=selinux selinux=1 reliably lands on SLES 16. Replace the fragile token-match (which has never matched — security= was never in the opts map, #33–#47) with an idempotent append that guarantees the args are present. Keep it SLES-16-gated in base/grub.yml so blast radius stays contained.
+Keep the assert, now that it guards something that actually lands. This is the regression guard — it should pass once the args are explicit, and fail loudly if they ever stop landing.
+Add a fresh-boot SELinux enforcement check to scan-golden. Right now we only validate SELinux at build time (create-golden, right after setenforce 1). We've never confirmed a fresh-booted deployed image enforces. Close that gap — assert getenforce = Enforcing on the scanned, fresh-booted image.
+Run a clean re-validation build. #47 died at the assert in base-configure, so none of the downstream changes (playbooks / inspec / the packer flip) got exercised. This build needs to run them all green end to end. Expect the same non-ours fails as #46 (STIG + mirror items) — those aren't ours.
+Reply on Steve's R3 thread explaining what the re-validation turned up, honest and peer-toned, no individual names: he was right that the grub replace silently no-ops — selinux=1 has never landed on any build. But the image still enforces: #34–#46 all boot Enforcing off the kernel default + /etc/selinux/config + the setenforce 1 flip, so it does not ship non-enforcing. Rather than rely on an undocumented kernel default for a hardened image, we're making the args explicit in grub and keeping a guard so it can't silently regress, plus adding a fresh-boot scan so enforcement is confirmed on the deployed image, not just at build time.
