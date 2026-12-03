@@ -1,23 +1,18 @@
-Cross-cloud verification of SLES 16 cHost surfaced a real gap in the lvm-var-resize fix. This needs a permanent, root-cause fix — not another point patch. Investigate fully before you change anything, then fix it so this class of problem can never recur. These requirements are hard lines, not suggestions.
+Your pre-implementation report is exactly right — root cause, discriminators, and blast radius all correct. Approach approved: implement it. Carry this through like the senior-most DevOps engineer on the team would — own it end to end, infer nothing, verify everything, and make sure this class of bug can never bite us again. This is the second time an all-clouds blind spot has shipped; it ends here.
 
-What surfaced:
-Build + scan of SLES 16 cHost across all four clouds showed lvm-var-resize (STOI-15829) false-failing on GCP only. AWS/Azure/OpenStack correctly skip it at build; GCP doesn't. Root cause: the !132 skip-gate keys off cloud-id being none/unknown/empty to detect a QEMU build guest. On AWS/Azure/OpenStack build guests cloud-id is none, so it skips. But on the GCP build guest, google-guest-configs/ds-identify reports cloud-id=gce even though it's the same QEMU build guest with no larger disk — so the gate doesn't skip, the control runs at build phase against a disk with nothing to grow into, and false-fails (exit 100).
+Proceed with the discriminators as proposed:
 
-Why a point fix is unacceptable:
-cloud-id is a leaky discriminator for "build guest vs real deployed instance." It happens to work on three clouds and breaks on the fourth; tomorrow it could break on another cloud or variant the same way. The permanent fix is to stop inferring build-vs-real from cloud-id and key off the actual condition that matters — whether this is the build phase, and/or whether there's genuinely a larger disk to grow var into. Find a discriminator that is correct on every cloud and can't be fooled by a cloud-specific agent. You know this repo better than we do — find the right signal, don't just swap one fragile check for another.
+Control → gate on the pipeline's build_phase (the positive scan/validation set), consistent with the 6 controls already using it. This is the repo standard — don't introduce a different signal.
+Script → gate on the physical condition (trailing free space after the PV), cloud-agnostic and idempotent. Correct for deployed runtime where build_phase doesn't exist.
 
-Scope — this is shared code, so the blast radius is wide:
+Implement on a fresh branch off current main under STOI-15829. This is a forward fix — !132 is merged and the GCP false-fail is live in main, so your fix must clear it, not just pass in isolation.
 
-resize-var-lv.sh is shared across chost / gardener-shoot / nvidia and guards on the same cloud-id none|unknown — so it almost certainly has the identical GCP leak (on the GCP build guest it won't skip and will try to resize with no larger disk). Fix the script AND the control together, with the same reliable discriminator.
-The control runs across OSes and variants, not just SLES 16. Map and check every OS and variant that uses the script or the control (SLES 15/16, RHEL, Ubuntu, and the chost/gardener-shoot/nvidia variants).
-Leave the static control (lvm-var-resize-script-layout-agnostic) correct — don't regress it.
+Hard lines, no exceptions:
 
-Hard lines:
+Permanent. After this, no build-vs-real decision in either artifact may rest on cloud-id or any cloud/agent-specific quirk. This false-fail must never recur on any cloud or variant.
+Sweep broad, leave nothing. You found two call sites — before you finish, re-sweep the whole repo and confirm there is no other place (script, control, role, playbook) that infers build-vs-real from cloud-id or is exposed to the same class of bug. Report what you swept, not just what you changed.
+Test every cloud before any green. Build + scan on every cloud you can reach, confirming both halves on each: create-golden → control SKIPs; scan-golden on a real instance with a larger disk → resize actually runs and the control passes. The real GCP path is the one red in main today — it must flip to green on a real GCE instance, verified, not inferred.
+Azure, honestly. If the test pipeline can't build the Azure script-baking variant (missing gardener token), do not call Azure green off reasoning. Validate AWS/GCP/OpenStack directly, state plainly that Azure rides on the cloud-agnostic build_phase gate and must be confirmed in the Dec pre-release with the real token, and flag it as the one path not directly tested. No silent green.
+Nothing else breaks. Full regression: AWS/Azure/OpenStack still SKIP at build and pass at scan; the static layout-agnostic control stays untouched and still validates in every phase; every OS/variant that bakes the script (SLES 15 SP5/6/7, SLES 16, Ubuntu 20/22/24 gardener + nvidia) is checked; confirm RHEL/Windows are genuinely unaffected. List every path you verified.
 
-Investigate first, then fix. Map every place the cloud-id discriminator is used — script, control, anywhere else — and determine the correct build-vs-real / disk-present signal before changing a line. Report the root cause and your proposed discriminator before implementing.
-Fix it permanently. The gate must be correct on every cloud and must not depend on any cloud-specific or agent-specific quirk. This false-fail must never recur.
-No green off one cloud. Because this gate affects all clouds, build AND scan on all four (AWS, Azure, GCP, OpenStack) and confirm both: correct skip at build everywhere, and the real resize actually passes at scan. A single-cloud pass is not a green signal.
-Verify real GCP, don't infer it. Boot/scan a real GCP instance with a larger disk and confirm the control passes there — not "it would pass." An unverified green claim is exactly what we're eliminating.
-Full regression sweep. Confirm the three clouds that currently skip still skip, the real-resize path on real instances still works, every other OS/variant sharing this code is unaffected, and the static control is untouched. Check every path that touches this code, and tell me what you checked.
-
-Note: !132 is already merged to main, so this GCP false-fail is live in main now. This is a forward fix under STOI-15829 on top of current main, not a revision to the merged MR. Part of your all-cloud validation is confirming the fix actually clears the live GCP false-fail that's in main today.
+Keep the MR draft, do not merge. Report the change, the full-cloud validation (Azure caveat called out explicitly), and the regression sweep — then wait for my go.
