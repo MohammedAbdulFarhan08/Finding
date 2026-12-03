@@ -1,25 +1,20 @@
-Two things merged to main that you need to pick up before continuing on SLES 16:
+Steve has reviewed all 5 SLES 16 enablement MRs and left comments across them (he's a
+required reviewer). Go through everything he's raised and work it end to end.
 
-1. The resize control-gate fix (inspec !132) — gates lvm-var-resize to only run on a
-   real cloud datasource, so it skips in create-golden (no IMDS on the build guest)
-   instead of false-failing. This is the fix for our SLES 16 lvm-var-resize fail.
-2. John's token/ecr refactor (MRs 315 / 537 / 153) — deprecates the git pull key in
-   favor of a token grabbed directly from core-build/shared (rotations handled via
-   core-services). His @channel warning: rebase or the pipelines break.
+Investigate first: pull every comment and thread from all 5 MRs and dig into each one
+properly. Use whatever you need — the repos, the build and scan history, the actual
+Agama/install behaviour — to judge whether each point is a real issue, a worthwhile
+hardening, or a misread, and reconcile his concerns against what the builds have
+actually shown. Weigh blast radius for anything touching shared or cross-OS code.
 
-Goal: rebase the c5425849-sles16 branch onto current main across every repo it spans
-(packer, roles, playbooks, inspec, infra), picking up both. Back up the current branch
-tips first, same premr backup pattern as before. If any conflict comes up beyond those
-two changes, stop and flag it rather than resolving blind. After the rebase, confirm
-each repo is 0 behind main and re-run pt against the feature tree so the pipeline
-re-bakes with the new token handling.
+Then resolve: once you've looked at everything, address each comment — make the fix
+where it's warranted or where it's a safe hardening worth taking, and where you don't
+change something, have a clear evidence-based reason. Run a re-validation build for any
+change that needs one. Reply to each of Steve's threads courteously — take good catches
+gracefully, and where the evidence says it's fine, show the evidence rather than just
+pushing back.
 
-Then rebuild SLES 16 cHost and confirm the fix landed: lvm-var-resize should now SKIP
-in create-golden (cloud-id=none) instead of failing, and the build should come down to
-the 3 known non-ours fails (maxlogins-limit, packages-stig-required-sles/aide,
-suse-single-file).
-
-Don't force-push until I've seen the rebase result — report what moved, any conflicts,
-and 0-behind confirmation, then I'll give the go to push and rebuild. Keep the temp
-lvmdiag diagnostic on packer for now; it's read-only and harmless, and it's our
-fallback if the control doesn't flip as expected. We'll strip it before the MR.
+Before anything lands on the MRs or any thread gets resolved, report back with what you
+found across all five and how you're handling each — then go ahead once I've had a
+look. You've got the access and the context, so use your judgment on the how; I just
+want eyes on the plan before it hits MRs going into main.
