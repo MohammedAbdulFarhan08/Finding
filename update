@@ -1,9 +1,23 @@
-Go with option B. We're making SELinux enforcement explicit on SLES 16 rather than leaning on the kernel default we only inferred — it's a hardened golden image, so enforcement should be declared, not inherited. Steve's R3 catch was half right and that's the framing for the fix.
+Cross-cloud verification of SLES 16 cHost surfaced a real gap in the lvm-var-resize fix. This needs a permanent, root-cause fix — not another point patch. Investigate fully before you change anything, then fix it so this class of problem can never recur. These requirements are hard lines, not suggestions.
 
-Do the following:
+What surfaced:
+Build + scan of SLES 16 cHost across all four clouds showed lvm-var-resize (STOI-15829) false-failing on GCP only. AWS/Azure/OpenStack correctly skip it at build; GCP doesn't. Root cause: the !132 skip-gate keys off cloud-id being none/unknown/empty to detect a QEMU build guest. On AWS/Azure/OpenStack build guests cloud-id is none, so it skips. But on the GCP build guest, google-guest-configs/ds-identify reports cloud-id=gce even though it's the same QEMU build guest with no larger disk — so the gate doesn't skip, the control runs at build phase against a disk with nothing to grow into, and false-fails (exit 100).
 
-Fix the grub config so security=selinux selinux=1 reliably lands on SLES 16. Replace the fragile token-match (which has never matched — security= was never in the opts map, #33–#47) with an idempotent append that guarantees the args are present. Keep it SLES-16-gated in base/grub.yml so blast radius stays contained.
-Keep the assert, now that it guards something that actually lands. This is the regression guard — it should pass once the args are explicit, and fail loudly if they ever stop landing.
-Add a fresh-boot SELinux enforcement check to scan-golden. Right now we only validate SELinux at build time (create-golden, right after setenforce 1). We've never confirmed a fresh-booted deployed image enforces. Close that gap — assert getenforce = Enforcing on the scanned, fresh-booted image.
-Run a clean re-validation build. #47 died at the assert in base-configure, so none of the downstream changes (playbooks / inspec / the packer flip) got exercised. This build needs to run them all green end to end. Expect the same non-ours fails as #46 (STIG + mirror items) — those aren't ours.
-Reply on Steve's R3 thread explaining what the re-validation turned up, honest and peer-toned, no individual names: he was right that the grub replace silently no-ops — selinux=1 has never landed on any build. But the image still enforces: #34–#46 all boot Enforcing off the kernel default + /etc/selinux/config + the setenforce 1 flip, so it does not ship non-enforcing. Rather than rely on an undocumented kernel default for a hardened image, we're making the args explicit in grub and keeping a guard so it can't silently regress, plus adding a fresh-boot scan so enforcement is confirmed on the deployed image, not just at build time.
+Why a point fix is unacceptable:
+cloud-id is a leaky discriminator for "build guest vs real deployed instance." It happens to work on three clouds and breaks on the fourth; tomorrow it could break on another cloud or variant the same way. The permanent fix is to stop inferring build-vs-real from cloud-id and key off the actual condition that matters — whether this is the build phase, and/or whether there's genuinely a larger disk to grow var into. Find a discriminator that is correct on every cloud and can't be fooled by a cloud-specific agent. You know this repo better than we do — find the right signal, don't just swap one fragile check for another.
+
+Scope — this is shared code, so the blast radius is wide:
+
+resize-var-lv.sh is shared across chost / gardener-shoot / nvidia and guards on the same cloud-id none|unknown — so it almost certainly has the identical GCP leak (on the GCP build guest it won't skip and will try to resize with no larger disk). Fix the script AND the control together, with the same reliable discriminator.
+The control runs across OSes and variants, not just SLES 16. Map and check every OS and variant that uses the script or the control (SLES 15/16, RHEL, Ubuntu, and the chost/gardener-shoot/nvidia variants).
+Leave the static control (lvm-var-resize-script-layout-agnostic) correct — don't regress it.
+
+Hard lines:
+
+Investigate first, then fix. Map every place the cloud-id discriminator is used — script, control, anywhere else — and determine the correct build-vs-real / disk-present signal before changing a line. Report the root cause and your proposed discriminator before implementing.
+Fix it permanently. The gate must be correct on every cloud and must not depend on any cloud-specific or agent-specific quirk. This false-fail must never recur.
+No green off one cloud. Because this gate affects all clouds, build AND scan on all four (AWS, Azure, GCP, OpenStack) and confirm both: correct skip at build everywhere, and the real resize actually passes at scan. A single-cloud pass is not a green signal.
+Verify real GCP, don't infer it. Boot/scan a real GCP instance with a larger disk and confirm the control passes there — not "it would pass." An unverified green claim is exactly what we're eliminating.
+Full regression sweep. Confirm the three clouds that currently skip still skip, the real-resize path on real instances still works, every other OS/variant sharing this code is unaffected, and the static control is untouched. Check every path that touches this code, and tell me what you checked.
+
+Note: !132 is already merged to main, so this GCP false-fail is live in main now. This is a forward fix under STOI-15829 on top of current main, not a revision to the merged MR. Part of your all-cloud validation is confirming the fix actually clears the live GCP false-fail that's in main today.
