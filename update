@@ -1,12 +1,99 @@
-Proceed with the roles + playbooks rebase — they're ours to finish. Steve only reconciled the packer/infra split his agent caused (merged releases/202612a → main); he's not redoing roles or playbooks, so there's no collision risk with a replacement MR from him.
+# Automation Brief — GA MCD Encounter Extraction E2E (Claude Code)
 
-You know these repos and you've already investigated the conflict — use your judgment to resolve it and the rest of the rebase. The constraints that matter to me:
+> Paste this into Claude Code in VS Code. **Also attach:** the GA story/ticket and the
+> test-case Excel. Do the "Ground rules" and "Before you code" sections FIRST.
 
-Don't regress what main deliberately added (the SLES-15 fallback fix).
-Don't regress what we validated for SLES-16 on #49/cross-cloud.
-Nothing unvalidated bleeds onto SLES-16.
-This is shared, cross-OS repo-mgmt code — so whatever you land, prove it with a build before calling it done. Don't ship the resolution on reasoning alone.
+## Your role
+You are a senior SDET. Build a **re-runnable, data-driven browser-automation suite** (not a
+one-off click-through) that executes the GA Medicaid encounter-extraction E2E flow on the
+Encounter Ops Console and captures audit-grade evidence. Deliver committed code I can re-run,
+not a chat session.
 
-Work through the whole rebase (remaining commits, CHANGELOG collisions, all of it) and resolve everything. Also confirm where pre-release builds from now (main vs releases/202612a), so we know main is genuinely the right landing spot and we're not setting up another target mismatch.
+## Ground rules (read before anything — these are hard limits)
+1. **Non-prod only.** Operate ONLY in CRT (and INT for dry-runs). Before ANY action, assert the
+   app header reads the intended env (e.g. "CRT Environment"). If it reads **PRD / mangofield**,
+   STOP immediately.
+2. **Never submit to State, and never go past Extraction Execution into any outbound/State step.**
+   State submission is compliance-capped and stays a human step. If a TC includes it, stop at the
+   boundary and mark that portion "manual / out of automation scope."
+3. **No destructive or high-volume actions unattended.** First runs are DRY-RUN: fill the form,
+   pause before clicking "Submit Batch," and ask me to confirm. Only after I approve do you enable
+   auto-submit. Add a `--max-claims` guard and refuse to exceed it without an explicit flag.
+4. **Secrets in `.env` (gitignored).** Never hardcode SQL creds or logins.
 
-Report your resolution and reasoning, the build-source finding, and the validation result before any push. Nothing pushes or merges without my go.
+## Context — the system under test
+- App: **Encounter Ops Console (NextGen)**, an Azure Container Apps SPA.
+  - CRT (target): `https://encounter-ops-web.yellowbeach-6aa0fd35.eastus.azurecontainerapps.io/`
+  - INT (dry-run): `https://encounter-ops-web.lemonriver-e957e78f.eastus.azurecontainerapps.io/`
+  - DEV `thankfulsky-...`; **PRD `mangofield-...` = OUT OF SCOPE, never touch.**
+- LOB under test: **GA - Georgia Medicaid**. `GRGR_CK = 16`, `GRGR_ID = CSGA`.
+- Access is behind Citrix/SSO. Handle login ONCE manually and persist Playwright `storage_state`;
+  reuse it on later runs. Confirm the target URL is reachable from where the suite runs.
+- Four Batch Modes: **Claim List, Paid Date, Max Paid Date, DOS.**
+
+### The flow to automate (per mode)
+1. Get candidate claims from Facets SQL (CRT). Example GA query — parametrize the date/filters:
+   ```sql
+   SELECT TOP (@n) clcl.CLCL_ID, clcl.CLCL_PAID_DT, clcl.CLCL_TOT_PAYABLE,
+          clcl.CLCL_LOW_SVC_DT, clcl.CLCL_HIGH_SVC_DT
+   FROM FACPRDDB.dbo.CMC_CLCL_CLAIM clcl
+   WHERE clcl.GRGR_CK = '16' AND clcl.CLCL_CUR_STS IN ('02','91')
+     AND clcl.CLCL_CL_TYPE = 'M' AND clcl.CLCL_ACD_AMT > 0
+     AND clcl.CLCL_HIGH_SVC_DT = '2026-11-20 00:00:00.000';
+   ```
+   **Decouple this:** support reading claim IDs from a CSV I provide, so the web automation is NOT
+   blocked on DB connectivity. A SQL helper module is optional/bonus.
+2. **Extraction Submission:** choose Batch Mode; set Line of Business = GA; provide input per mode:
+   - *Claim List* — paste claim IDs (one per line or comma-sep) OR upload a CSV/TXT.
+   - *Paid Date* — pick a paid date; the app shows "N claims found for paid date ... (LOB: GA)" with a
+     **confirmation checkbox** ("confirm submitting N claims"). Submit Batch stays disabled until it's
+     checked — so tick it before submitting.
+   - *DOS* — date of service input.
+   - *Max Paid Date* — **config-gated.** GA may or may not appear in the LOB dropdown for this mode
+     depending on `[NRTCUSTOMDB].[Custom].[CL_ENCOUNTERS_MAXPD_RECON_EXTRACT]`
+     (MAXPAID_EXTRACT / MAXPAID_Active / X12_Active / DAY_OF_WEEK). **Treat GA's absence here as
+     possibly-expected per config — record the actual behavior, do NOT assume it's a bug.**
+3. Click Submit Batch; capture the returned Extraction ID and submitted count.
+4. **Extraction Execution:** search by Extraction ID (or LOB + Batch Mode + date range). **Poll with a
+   timeout** (refresh/re-search; do not fixed-sleep) until the row reaches a terminal status:
+   `Completed` (claims extracted), `Skipped` (no data for that date), or `Failed`. Record the final
+   Status and Claim Count.
+5. **Downstream Encounters / Edifecs EM validation = DISCOVERY (Phase 2).** I'm not certain of these
+   steps yet. Explore read-only, document what you find, and propose automation separately — don't
+   guess and bake it in.
+
+## Scope & phases
+- **Phase 1 (build now):** Submission across the applicable modes + Execution polling + evidence +
+  structured result log. Data-driven over modes and LOB.
+- **Phase 2 (propose, don't build yet):** SQL claim-list fetch module; EM/Encounters validation;
+  auto-generation of the Word evidence doc.
+
+## Tech
+- **Playwright with Python (pytest-playwright)** unless the repo already standardizes on TS — then TS.
+- Page Object Model: one object per screen (Submission, Execution). Robust selectors (role/label/text;
+  the app has few/no test-ids — if it's cheap, suggest devs add `data-testid`, but don't block on it).
+- Config via `.env` + a `config.yaml` for env URLs, modes, volumes, guards.
+
+## Evidence capture (build this in from the start)
+- Full-page screenshot at each checkpoint: form-filled, confirmation, submit result (Extraction ID),
+  and the Execution row at terminal status.
+- Naming: `evidence/{TCID}/{TCID}_{mode}_{step}_{desc}_{YYYYMMDD_HHMMSS}.png`.
+- Enable **Playwright trace + video per test** as audit backup.
+- Write `evidence/results.csv` (and JSON): TCID, mode, LOB, requested_count, extraction_id,
+  final_status, claim_count, start/end timestamps, screenshot paths.
+- (Phase 2) `python-docx` assembler that drops the screenshots + results into my existing Word
+  evidence template (Status Summary table at top, then per-scenario Objective / Test data / Steps /
+  Expected / Actual / Status / screenshot boxes). I'll share the template.
+
+## Before you code — do this first
+1. Read the attached ticket + test cases. Map each TC to the mode(s) and steps above.
+2. Use your browser access to explore the **INT** app, learn the real DOM/selectors and the exact
+   submit/confirm/poll behavior — then codify. Don't manually click per run.
+3. Produce a short **plan**: project structure, which TCs map to which automated flows, selector
+   strategy, open questions. **Ask me the questions and wait** before writing the suite.
+
+## Deliverables / acceptance
+- A committed Playwright project with README (setup, `.env` keys, how to run one mode / all modes,
+  dry-run vs live, where evidence lands).
+- A passing dry-run on INT for at least Claim List + Paid Date, with evidence produced.
+- Clear separation: automated (Phase 1) vs manual/out-of-scope (State submission) vs discovery (EM).
