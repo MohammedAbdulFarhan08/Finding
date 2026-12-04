@@ -1,11 +1,12 @@
-I got confused about what merged where on the SLES-16 enablement, so I need you to investigate the real state and explain it to me plainly — like you're bringing someone up to speed, not just dumping findings. Investigate first, then explain. Don't change or merge anything.
+Proceed with the roles + playbooks rebase — they're ours to finish. Steve only reconciled the packer/infra split his agent caused (merged releases/202612a → main); he's not redoing roles or playbooks, so there's no collision risk with a replacement MR from him.
 
-Cover these, grounded in what you actually find (don't assume):
+You know these repos and you've already investigated the conflict — use your judgment to resolve it and the rest of the rebase. The constraints that matter to me:
 
-State of all 5 MRs — packer !318, roles !464, playbooks !111, inspec !133, infra !538. For each: what branch it targets (main, releases/202612a, or something else), whether it's merged or still open, and its approval status. I saw !538 merged into releases/202612a, not main — confirm whether all 5 target the same branch, or if any are mismatched (that would be a problem).
-The flow, in plain terms — what releases/202612a actually is, how it relates to main and to the real release, and where my changes sit in that path right now. I want to understand why these went to a releases/ branch instead of main.
-The gap — infra (!538) is merged but roles (!464) and playbooks (!111) aren't. Explain in practice what that means: the branch now says "build SLES-16" without the role/playbook build support behind it. Is that a live risk right now, or not?
-Exposure check — is a SLES-16 pre-release build actually scheduled or triggerable right now, and what does the pre-release pipeline currently track (the campaign branch or main)? I want to know if this is "fix in the next hour" or "fix before the next run."
-The to-do list — a clear, ordered list of exactly what needs to happen to finish this cleanly: approvals, merges, branch alignment, ordering. Note who or what each step depends on (e.g. which approvals, whose action).
+Don't regress what main deliberately added (the SLES-15 fallback fix).
+Don't regress what we validated for SLES-16 on #49/cross-cloud.
+Nothing unvalidated bleeds onto SLES-16.
+This is shared, cross-OS repo-mgmt code — so whatever you land, prove it with a build before calling it done. Don't ship the resolution on reasoning alone.
 
-Give me the picture and the plan — plain language, no changes made.
+Work through the whole rebase (remaining commits, CHANGELOG collisions, all of it) and resolve everything. Also confirm where pre-release builds from now (main vs releases/202612a), so we know main is genuinely the right landing spot and we're not setting up another target mismatch.
+
+Report your resolution and reasoning, the build-source finding, and the validation result before any push. Nothing pushes or merges without my go.
