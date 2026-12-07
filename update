@@ -1,1 +1,10 @@
-RHEL 10.2 Base ARM is staged, all the arch fixes are in. Blocked on clamav right now — the golden-repo clamav is x86_64 only, so nothing for the ARM build to install. Steve's got Ram adding an aarch64 build (bumping to 1.5.5 for the CVE fixes), and once that's in we bump the pin and rebuild. Nessus is the next thing to check after (no el10 aarch64 agent, need to see if the el9 one works on el10) — but that's behind clamav for now.
+TC10: run the read-only checks against B1788350097618 to confirm claim count is really 0,
+then commit SESSION_NOTES + config together.
+
+TC11: good find. Use B1789715586427 for the read-only part of TC11 — confirm it's been
+InProgress well past the threshold (since 2026-09-18). Do NOT re-trigger it; that's a
+live/write action I'll approve separately. Wire it in for the detection step only.
+
+Also investigate the 281-vs-70 mismatch read-only: history showed 70 rows but the API
+reported 281 total with no next page. Is it pagination, a date/LOB filter, or a count bug?
+If it really only serves 70 of 281, flag it — that matters for reconciliation.
