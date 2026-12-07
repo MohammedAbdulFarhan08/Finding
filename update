@@ -1,14 +1,7 @@
-Resuming RHEL 10.2 Base ARM (SCSEC-8913, branch c5425849-rhel-arm) while the NVMe MR waits on review. Investigate-first, no commit/push/MR/trigger without my go.
+Hi Makoy — here's the path:
 
-Note: the older state note says "held waiting for NessusAgent-10.9.0-el10.aarch64.rpm" — that premise is wrong. Later investigation confirmed there's no el10 aarch64 Nessus agent at any version (Tenable only publishes arm64 from 11.2.x, and not for el10). So we're not waiting on that upload.
+kv_core_secrets/products/core-images/government/infrastructure/ssh/gov_gallery_vault_variables
 
-Steps:
+Field: service_principal_client_secret
 
-Rebase c5425849-rhel-arm onto current main (it's been a while — main's moved a lot since this branch was pushed) and confirm the staged fixes still apply cleanly (grub2-efi-aa64/shim-aa64, aws-ssm linux_arm64, aws-cloudwatch redhat/arm64, repository-management arch-reroutes, the nessus arch-conditional, infra Base-only scoping). RHEL isn't affected by the Ubuntu base-reboot regression, so main is the right base.
-Re-verify Nessus arm64 availability for el10 fresh — confirm whether anything's changed since the Nov 30 finding (i.e. still no el10 aarch64 at any version). If, unexpectedly, el10 aarch64 now exists, use it. Otherwise proceed to step 3.
-Resolve the gate with evidence: test whether the el9 aarch64 agent (11.2.x) installs and runs on el10 inside the normal build. Manager-compat isn't the question — the 10.12.x manager already accepts 11.2.x (proven on the Ubuntu ARM build). The open question is purely el9-on-el10 install/run.
-Works → finalize the nessus arch-conditional (el9 aarch64 11.2.x for el10 arm64 builds) and carry the build through.
-Doesn't → STOP and report; it's a scope/exception call for Steve/security (ship RHEL 10.2 ARM with a documented Nessus exception + autoconfig carve-out, or wait for Tenable to publish el10 arm64). Don't force it.
-Keep it Base-only on aws_commercial. Once nessus is resolved: check-resource on the roles git resource, then (on my go) trigger the Base-only aws_commercial ARM build via the RHEL group → carry to AMI + InSpec scan (first RHEL ARM to reach scan, watch for amd64-assuming controls) → boot-test on Graviton.
-
-Report the nessus finding and build result before anything merges.
+If you can write the new secret straight into that path, perfect — otherwise an encrypted email to me + Steve works. Thanks!
