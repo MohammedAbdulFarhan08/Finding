@@ -1,1 +1,8 @@
-yeah you're right, there's no commercial equivalent — and it's actually on purpose. gov's a separate sovereign tenant, so the build pipeline can't just reach into it — it needs an identity that lives in gov to publish there, which is that dedicated SP (4d6933a1). commercial isn't crossing any boundary though — the pipeline already runs in the commercial tenant, so it just publishes to the gallery with its own build SP, no separate app needed. (the 1b400674 you might be seeing is the image-sharing SP — different pipeline, not the gallery publisher.)
+WH01 is correct, not a typo — it's a real claim that was an adjustment of WH00 and then
+got adjusted again to WH02, so WH01→WH02 is a valid original→adjustment pair. Keep it.
+
+Yes, fix the reader to drop '#' lines before splitting on commas — that's a real parsing
+bug, close it.
+
+Run TC09 as a dry run first (fill, stop before Submit) to confirm it works with the data.
+If it's green, then commit the data file and the reader fix together.
