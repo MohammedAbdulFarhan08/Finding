@@ -1,14 +1,9 @@
-Read SESSION_NOTES.md in ga-encounter-e2e. Before doing anything or running any test,
-give me a status report:
+Michael (platform) is asking about the Azure gallery application setup — he says gov has a gallery application (Azure AD app registration / service principal) but he doesn't see an equivalent one in commercial, and wants to know why. Figure it out read-only so I can give him an accurate answer.
 
-1. All 15 TCs — current status each (passed / filled-stopped / skipped-waiting / manual).
-2. TC06 (start-after-end): did the live start>end probe happen yet? If yes, did the
-   server accept or reject it? If no, it's still open.
-3. Browser: are we still on my real Edge profile, or did we switch to Playwright's own
-   Chromium? Are videos recording now or still off?
-4. What test data do you still need from me, and which TCs are parked as opportunistic
-   or manual (TC09/10/11)?
-5. Phase 2 Word evidence assembler — confirm it's not built yet and still waits on my template.
-6. Git: is everything committed, or is anything uncommitted/dirty?
+Map the Azure AD application/SP topology for the golden-images Compute Gallery across both partitions:
 
-Just report. Don't run live, don't submit anything. After the report, we'll pick the next step.
+What application(s) / service principal(s) exist for the gallery and gallery publishing in commercial (tenant e29eabfe) vs gov (tenant d8804f0e)? You already mapped the publishing SPs — commercial 1b400674, gov 4d6933a1 — confirm whether those are the "gallery applications" Michael means, or whether there's a separate dedicated gallery app registration per partition.
+Check the Azure Compute Gallery Terraform (John's Aug work — infra commits d6a0c47 / ea304e0 for commercial + gov) and the vault SP paths to see how the gallery identity is provisioned in each.
+Answer the actual question: is there an equivalent gallery application in commercial? If yes — where is it / what's it called, so Michael can find it? If no — why: does commercial use a different mechanism (the build pipeline's SP, a shared app, etc.) instead of a dedicated gallery app like gov has?
+
+Read-only, change nothing. Give me a clear plain-English answer I can relay: whether a commercial gallery application exists, what/where it is, and if it's set up differently from gov, why.
