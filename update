@@ -1,11 +1,6 @@
-Approved to proceed on Direction A — your proposal is solid. Three decisions locked:
+Hi team — this is the Azure US Gov SP for golden-image publishing; its client secret is invalid and got missed in the recent rotation (only commercial was done, see STOI-15868). Please reissue the client secret for:
 
-D1 — gallery placement: SCS-managed gallery in the consumer sub (not their existing gallery). This avoids the immutability collision with their V1 defs and uses the SP's existing Contributor scope — your recommendation, agreed.
-D2 — the consumer-side Terraform last-mile is NOT ours. Each consumer referencing the gallery image version in their own deployment is their responsibility, same as the firewall-port precedent. Our deliverable is the NVMe-capable gallery image version plus a short "how to reference it" doc for consumers. Do not take on consumer-side Terraform across the ~65 subs.
-D3 — pilot scope: RHEL 9.6 (HANA/SAPAPP/Base) only, on one commercial consumer sub. Don't broaden to other variants yet.
-
-Proceed: set up the c5425849-azure-nvme branch in the packer repo (plus the per-sub Vault schema addition), and implement Direction A as you proposed — the publish_gallery_version function, slotted in right after the existing managed-image step, flag-gated and default-off (additive, so existing managed-image consumers don't regress), with the test-harness extension. Also write the consumer-facing "how to reference the gallery image version" doc as part of the deliverable.
-
-Pilot on one commercial consumer sub (your candidate cre-s4-pce-commercial is fine), flag on. Acceptance is a real boot — az vm create on Standard_E8s_v6 from the gallery image version, confirm it boots (serial/SSH), not just that the metadata's present. Commercial pilots now; gov waits on the 4d6933a1 SP reissue (separate ticket in flight).
-
-Keep the MR draft, no merge or push without my go. Report the implementation + the pilot-boot result before anything merges.
+App ID: 4d6933a1-9eb0-41ac-83ed-7c75f1e23e64
+Tenant: d8804f0e-1ccd-4947-ae66-f2af58ddae93 (Azure US Gov)
+Subscription: 4db6be59-950f-4ea4-88db-17fd59f20348 (Core SMS Gov)
+Error: AADSTS7000215 (invalid client secret)
