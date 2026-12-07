@@ -1,10 +1,17 @@
-TC10: run the read-only checks against B1788350097618 to confirm claim count is really 0,
-then commit SESSION_NOTES + config together.
+Commit the two fixes (365-day ID lookback + TC11 changes) — both correct, and the lookback
+is needed to find historical batches.
 
-TC11: good find. Use B1789715586427 for the read-only part of TC11 — confirm it's been
-InProgress well past the threshold (since 2026-09-18). Do NOT re-trigger it; that's a
-live/write action I'll approve separately. Wire it in for the detection step only.
+TC10: accept blank/null count as valid for a Failed batch (a failed batch has no count), so
+loosen the expected to pass on "0 or blank/null" for failed — but keep a note in the result
+that the app shows "–", not a literal 0, in case business wants a real 0.
 
-Also investigate the 281-vs-70 mismatch read-only: history showed 70 rows but the API
-reported 281 total with no next page. Is it pagination, a date/LOB filter, or a count bug?
-If it really only serves 70 of 281, flag it — that matters for reconciliation.
+Duplicates: record the confirmed behavior — UI accepts duplicates silently, server rejects
+them and fails the whole batch (that's why B1788350097618 failed). UI gap, server-safe. Note
+a live TC03 with duplicates will fail the batch (expected).
+
+281-vs-70: log as a minor finding — the history total count ignores LOB/Batch-Mode filters
+(counts all LOBs); rows and UI pager are correct. No data loss.
+
+TC11 re-trigger: no button on the detail page — do a read-only hunt for where re-trigger
+lives (action/kebab menu, list view, another screen). If it's not exposed in the console,
+say so and we'll park the re-trigger half.
