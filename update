@@ -1,10 +1,10 @@
-Follow-up on STOI-15370's SP blocker: patch the rotated Azure SP secret(s) into the build/publish Vault paths so Azure auth works. Steve's aware of this ticket; I'm good to patch.
+Florian's SP-relocation MRs merged — he moved the commercial source SP secret from the per-subscription path into the shared core-images path. Before we touch anything or message him, re-verify the Azure auth state read-only — no patches, no writes, no repointing. I need the current picture to decide next steps.
 
-Read both build/publish SP paths (commercial ssh/vault_variables, gov gallery path). Record each SP's app id (commercial should be 1b400674…, gov 4d6933a1… — confirm) and that the current secret is the failing Sept-25 one.
-Locate Friday's rotated secret value(s) — check Florian's sharing vault paths (the commercial + gov ones he linked in the thread) and anywhere else the rotation landed. Match strictly by SP app id — the new value for a given SP only goes into a path with the same app id.
-For each build/publish path where a matching new secret exists: patch only the service_principal secret field, preserve the rest of the JSON (az_gallery*, storage account, etc.).
-If no matching new secret exists for an SP — most likely the gov SP 4d6933a1 — STOP and report it. That SP needs its own reissue; do not copy a non-matching value.
-After patching, verify SP auth succeeds on both partitions before calling it done — don't declare it fixed on the write alone.
-Document only the paths (which SP lives where) in the credential inventory/keys doc — never the secret values. Secrets stay in Vault.
+Check and report:
 
-Show me the plan (which value → which path/field) before writing anything; patch on my go, then verify.
+Commercial source SP (1b400674): does it now authenticate from the new shared path (core-images/shared/azure-core-services-commercial/image-sharing)? Is the secret actually populated there, and did the old per-subscription copy get relocated/deleted per Florian's cutover?
+Build/publish paths (commercial kv_core_secrets/.../ssh/vault_variables + the gov gallery path): do they authenticate now, or are they still on the stale Sept-25 secret? I.e. does build/publish read the shared path, or does it still have its own copy that's now out of sync with Florian's move?
+Gov build/publish SP (4d6933a1): still failing / still no rotated value anywhere after the merge? If so, confirm its app id, tenant, subscription, and exact path so a reissue request is accurate — and whether that SP is Azure-team-owned vs something we or SMS control.
+Net: exactly what still blocks Azure build/publish for STOI-15370, split clearly by commercial vs gov.
+
+Read-only — just the findings. Don't patch, write, or repoint anything; I'll decide after seeing the state.
