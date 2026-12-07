@@ -1,8 +1,7 @@
-WH01 is correct, not a typo — it's a real claim that was an adjustment of WH00 and then
-got adjusted again to WH02, so WH01→WH02 is a valid original→adjustment pair. Keep it.
+Update SESSION_NOTES.md: TC09 is now filled-stopped, live pending approval.
 
-Yes, fix the reader to drop '#' lines before splitting on commas — that's a real parsing
-bug, close it.
-
-Run TC09 as a dry run first (fill, stop before Submit) to confirm it works with the data.
-If it's green, then commit the data file and the reader fix together.
+Then TC10, read-only only: search Extraction Execution for an old GA batch with
+status Failed. Filter LOB = GA and widen the date range back several weeks/months.
+If you find a Failed GA batch, grab its Extraction ID and put it in config.yaml for
+TC10. Do NOT submit or trigger anything. If there's no Failed GA batch in the history,
+tell me and we'll park TC10 as opportunistic.
