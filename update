@@ -1,7 +1,1 @@
-Quick status — NVMe (DiskControllerTypes) is working on both partitions now.
-
-Commercial: the RHEL 9.6 images (Base/HANA/SAPAPP) are published to the Compute Gallery with NVMe + accelerated networking, and boot-tested clean on an NVMe size (E8s_v6).
-
-Gov: SP got reissued and now authenticates against the gov gallery, gallery versions are in place, and we boot-tested on a gov NVMe size (D2ds_v6, HANA) — all good.
-
-The code fix is up in MR !322 (consumer-sub rollout, same for both sides) — in review now, just waiting on one more reviewer before merge. Gov publish of the 3 variants is staged and ready to go once that lands.
+RHEL 10.2 Base ARM is staged, all the arch fixes are in. Blocked on clamav right now — the golden-repo clamav is x86_64 only, so nothing for the ARM build to install. Steve's got Ram adding an aarch64 build (bumping to 1.5.5 for the CVE fixes), and once that's in we bump the pin and rebuild. Nessus is the next thing to check after (no el10 aarch64 agent, need to see if the el9 one works on el10) — but that's behind clamav for now.
