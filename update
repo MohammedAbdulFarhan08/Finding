@@ -1,8 +1,14 @@
-The RHEL 10.2 ARM build (create-golden-arm-cdn2-scs-rhel-10.2-base) errored at config interpolation — missing field 'concourse' in vault_variables.concourse.default_task_container.aws_access_key_id. Before treating this as a platform provisioning gap that needs escalating, there's context you don't have — investigate against it first.
+Read SESSION_NOTES.md in ga-encounter-e2e. Before doing anything or running any test,
+give me a status report:
 
-This is very likely the same issue we solved on Dec 1 during the Ubuntu ARM work, plus a credential refactor you're not aware of:
+1. All 15 TCs — current status each (passed / filled-stopped / skipped-waiting / manual).
+2. TC06 (start-after-end): did the live start>end probe happen yet? If yes, did the
+   server accept or reject it? If no, it's still open.
+3. Browser: are we still on my real Edge profile, or did we switch to Playwright's own
+   Chromium? Are videos recording now or still off?
+4. What test data do you still need from me, and which TCs are parked as opportunistic
+   or manual (TC09/10/11)?
+5. Phase 2 Word evidence assembler — confirm it's not built yet and still waits on my template.
+6. Git: is everything committed, or is anything uncommitted/dirty?
 
-pt bakes the pipeline config from the LOCAL trees at set-pipeline time. You rebased roles + infra, but confirm the local pipelines/concourse and packer trees are also at current main. On Dec 1 this exact vault_variables.concourse interpolation error came from a stale local pipelines/concourse tree baking a pre-refactor config whose vault shape didn't match. The fix was: update local pipelines/concourse + packer to main, re-bake with pt. Verify every tree pt reads from is current, not just roles/infra.
-The concourse default_task_container ECR creds were migrated by John (MRs !286/!505) off per-pipeline vault_variables onto a central/shared path, and freshly-baked pipelines need bootstrapping to pick them up. So a current config should reference those ECR creds via the central/shared path (((shared/*))-style), not expect a concourse block inside the per-pipeline vault_variables. If your baked config is looking in the per-pipeline secret, it's baking from a stale template.
-
-Do this: verify all local trees pt bakes from are at current main, re-bake with pt, and re-run. The interpolation should resolve by pulling the ECR creds from the central path. Only if the trees ARE current, the config correctly references the central ECR path, AND that central path is genuinely unpopulated is this a real bootstrapping/platform gap — and that's John's (he owns the ECR migration). Report which of the two it is, with evidence, before escalating anything. No code changes to SCSEC-8913 needed either way; nothing merged.
+Just report. Don't run live, don't submit anything. After the report, we'll pick the next step.
