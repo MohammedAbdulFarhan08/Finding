@@ -1,17 +1,18 @@
-Read these three files in this folder before doing anything:
-- Encounter_Automation_Brief_GA_MI.md  (the full brief — follow it)
-- ticket.md  (the GA story)
-- the GA test-case Excel
+New ticket: STOI-15370 — enable Azure NVMe (DiskControllerTypes=SCSI,NVMe) on the RHEL 9.6 golden images. Start by reading the full ticket and all its comments — the reporter (Lee ChulHo) has posted the exact error and the SKUs involved, and there are linked references (the 202608A changelog, the Azure Resource SKUs API). You have access to the ticket, the repos, and the wiki docs — use all of them. Investigate first, propose with blast radius, and don't commit, push, or merge anything until I approve.
 
-Target: GA only for now (MI is defective — keep its profile but don't run it).
+The outcome we need: RHEL 9.6 HANA, SAPAPP (and Base) golden images that can actually be deployed on Azure's NVMe-only VM sizes (D/E*ds_v6, M*s_v3) — in both Azure Commercial and Gov. Today they're published only as standalone Managed Images with no NVMe capability metadata, so those SKUs refuse to boot them (the reporter's Standard_E8s_v6 "cannot boot with OS image or disk" error). Azure only allows NVMe deployment when the image lives in an Azure Compute Gallery as Gen2 (hyperVGeneration V2) with the features DiskControllerTypes=SCSI,NVMe (and AcceleratedNetwork). So the end state is those RHEL 9.6 definitions in the gallery with the right capability metadata.
 
-Hard limits (repeat of the brief, don't violate even if I ask later):
-- CRT and INT only. Never PRD/mangofield. Check the env banner before acting.
-- Never submit to State. Stop at Extraction Execution.
-- First runs are dry-run: fill the form, pause, and ask me before clicking Submit Batch.
+Leads to start from (don't treat as the answer — verify them):
 
-DO NOT write code yet. First:
-1. Summarize how you understand the flow and the 4 batch modes.
-2. Map each test case to the automated steps.
-3. List every question/assumption you have (selectors, login, SQL vs CSV, volumes).
-Give me that plan and wait for my answers.
+The August 202608A release already added the Azure Compute Gallery publish step and its Terraform for commercial and gov (azure-gallery-publish step, the Azure Compute Gallery Terraform). So the gallery machinery likely already exists — the question is what's missing on the RHEL 9.6 image definitions.
+Note: Azure access was just restored — the Service Principal was rotated Friday. Before relying on any Azure build, confirm it actually authenticates with the new SP.
+
+Key questions to resolve before proposing a fix:
+
+Is this purely a gallery publish/metadata gap (the source images are already Gen2 and just aren't in the gallery with the right features), or does the RHEL 9.6 image itself need to be built as Gen2 / NVMe-capable? That fork changes the whole scope — nail it down with evidence, don't assume.
+What exactly has to be set, and where, for the gallery image definition to carry hyperVGeneration V2 + DiskControllerTypes=SCSI,NVMe + AcceleratedNetwork — and does it need to hold for both Commercial and Gov (the ticket calls out usgovvirginia/usgovarizona too)?
+Which RHEL 9.6 variants are in scope — the ticket names HANA and SAPAPP; confirm whether Base should come along, and check whether other OSes/variants have the same gap or if this is RHEL-9.6-specific.
+
+Constraints: cover both Azure partitions; don't regress the existing image publishing or any other OS; whatever you land, the acceptance test is a real one — prove a RHEL 9.6 image republished this way actually boots on an NVMe-only SKU (e.g. E8s_v6), not just that the metadata is present.
+
+Come back with: root cause (which of the forks above it is), a proposed fix with its blast radius, and what validation will prove it — before touching anything.
