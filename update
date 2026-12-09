@@ -1,5 +1,17 @@
-The golden-repo ClamAV (clamav-nextgen, pinned 1.5.4) is built x86_64-only — EPEL is disabled in the golden build, so there's no aarch64 package to install. This blocks the RHEL 10.2 ARM golden image (SCSEC-8913), which fails at the clamav install step (Nessus runs serially after clamav, so the whole ARM build is gated on it).
+Reformat the 8GB-minimum doc so I can paste it straight into Confluence — the
+"Golden Images - Getting Started" page (where Steve pointed us). Not the GitLab
+repo "## N. Reason/Action" style — match that Confluence page's structure
+(section heading + concise prose, with a short bullet list or small table if it
+reads better, like the page's existing sections).
 
-Ask: build ClamAV for aarch64 and publish it to the golden repo, at version 1.5.5 rather than a 1.5.4 rebuild — 1.5.5 patches CVE-2026-76422 and CVE-2026-76411, which affect the current 1.5.4. Build both arches at 1.5.5 so x86_64 also moves off the vulnerable version. Ref: github.com/Cisco-Talos/clamav/releases/tag/clamav-1.5.5
+Audience is the deploying teams / LoBs reading getting-started, so lead with the
+requirement and the sizing guidance and keep the technical reason to a line or
+two. Give it to me as clean, paste-ready content (you don't have the page access,
+so just output the text — I'll paste it in). Flag if raw markdown won't carry
+into Confluence cleanly and give me a form that will.
 
-Once it's in the repo, the role pin and the CINC version check get bumped 1.5.4→1.5.5 and RHEL 10.2 ARM is rebuilt.
+Content (same as we agreed): hardened FIPS/STIG golden images need >=8GB RAM for
+a full in-place update; the hardening's audit/logging spikes memory during a big
+patch and can intermittently OOM instances under 8GB; 8GB is reliable; it's a
+documented requirement, not an image defect; applies to all hardened images.
+Ref STOI-12284.
