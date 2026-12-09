@@ -1,17 +1,33 @@
-Reformat the 8GB-minimum doc so I can paste it straight into Confluence — the
-"Golden Images - Getting Started" page (where Steve pointed us). Not the GitLab
-repo "## N. Reason/Action" style — match that Confluence page's structure
-(section heading + concise prose, with a short bullet list or small table if it
-reads better, like the page's existing sections).
+Go ahead and raise the 16189 MR. Scope: ONE MR covering both 22.04 and 24.04.
 
-Audience is the deploying teams / LoBs reading getting-started, so lead with the
-requirement and the sizing guidance and keep the technical reason to a line or
-two. Give it to me as clean, paste-ready content (you don't have the page access,
-so just output the text — I'll paste it in). Flag if raw markdown won't carry
-into Confluence cleanly and give me a form that will.
+- 22.04 is build-proven + live upgrade-repro'd — that's the validated one.
+- 24.04 is the identical pin removal + same InSpec guard, but it couldn't bake
+  green because of the unrelated pre-existing base-role reboot timeout (runs
+  before the fips role, not our change). It rides on the identical-to-22.04
+  change + the InSpec guard, which validates it on the next green 24.04 bake
+  once that infra issue clears.
 
-Content (same as we agreed): hardened FIPS/STIG golden images need >=8GB RAM for
-a full in-place update; the hardening's audit/logging spikes memory during a big
-patch and can intermittently OOM instances under 8GB; 8GB is reliable; it's a
-documented requirement, not an image defect; applies to all hardened images.
-Ref STOI-12284.
+In the MR description, spell that out so reviewers merge with eyes open: 22.04
+fully validated; 24.04 identical change, guard-backed, couldn't bake green due
+to the base-role reboot timeout (unrelated/pre-existing), auto-validates on the
+next green 24.04 build.
+
+Before raising:
+- Confirm the InSpec control actually applies to 24.04, not just 22.04 — I don't
+  want 24.04 going in genuinely unguarded.
+- Pre-MR cleanup: only the real fix goes in (the fips pin-removal + the InSpec
+  control). Strip any test-only image-list/branch pointers.
+- Bundle roles + InSpec and raise them together (roles merges first, InSpec
+  after a fresh image).
+
+Don't raise a separate ticket for the 24.04 base-role reboot timeout — I'm
+confirming with the team whether it's already tracked. But give me a short
+writeup of that finding I can hand over: the evidence (timed out ~5400s, box
+rebooted but never returned, 2/2, timeout history 600→5400s on main), plus the
+hypothesis that it's the same post-reboot SSH-reconnect issue as the SLES 16
+hang (chacha20 refused on the FIPS build host, fixed by AES-GCM/CTR cipher
+pinning in packer ansible.cfg / packer !176) — worth checking whether 24.04's
+packer ansible.cfg ever got that pinning, because if so a timeout bump won't
+fix it.
+
+Show me the MR description text before it goes out.
