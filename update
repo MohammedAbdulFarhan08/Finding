@@ -1,1 +1,37 @@
-Thanks for bearing with the back-and-forth on this, David. Where we landed after digging in: it's the audit/logging from the hardening spiking memory during a full patch — on boxes under 8GB that can intermittently tip into OOM, which is why it's hit-and-miss and why 8GB always clears it. Not something we can cleanly fix on the image without weakening the hardening, so the call (with Steve) is 8GB as the supported minimum for patching the hardened images. I've got that documented. Closing this out — shout if 8GB ever doesn't do it for you.
+Task: document the 8GB-minimum-for-patching requirement for the hardened golden
+images and raise a docs MR. Context below so you understand how we got here.
+
+THE ISSUE (STOI-12284):
+Hardened CDN2 golden images OOM / kernel-panic during a full in-place update
+(apt/dnf upgrade) on small instances. Reporter David McGregor; recurs on 4GB
+boxes. It's intermittent, not a hard threshold.
+
+WHAT WE FOUND (instrumented repro):
+- Ruled out the initramfs rebuild and the old linux-fips-headers-5.15.0-186
+  package - measured, neither is memory-heavy.
+- Ran a full upgrade on 4 fresh 4GB boxes, all passed clean with ~3GB free.
+  David gets it ~1 in 3; 8GB always works for him.
+- The OOM signature is not app RAM (killed procs at anon-rss:0, swap free) -
+  it's unreclaimable memory pressure from a write storm, not headroom exhaustion.
+
+WHAT JOHN + STEVE SAID:
+- John: it's the hardening's audit/logging. On the build servers the main OOM
+  culprit was tons of audit/syslog writes flooding auditd; reworking to stop the
+  flood fixed it. Team won't bake an image change unless something we ship is the
+  actual cause - otherwise consumer optimizes or we document.
+- Steve (owns the audit config): document an 8GB minimum. That's the call.
+
+THE DECISION TO DOCUMENT:
+Hardened FIPS/STIG golden images need >=8GB RAM for a full in-place update. The
+hardening's audit/logging spikes memory writes during a full patch and can
+intermittently OOM/panic instances under 8GB; 8GB clears it reliably. It's a
+documented requirement, not an image defect - cutting audit coverage to fit
+smaller instances would weaken compliance. Applies to the hardened images
+generally, not one OS.
+
+WHAT TO DO:
+Find where image requirements / known-issues are documented in the golden-images
+docs, add this there, and raise a docs MR matching the existing style. Don't
+guess the location - find the right doc; if there's no obvious requirements/
+known-issues doc, tell me where you'd put it before creating anything. Flag if
+this also needs to land in a separate customer-facing KB outside the repo.
