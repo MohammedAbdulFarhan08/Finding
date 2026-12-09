@@ -1,37 +1,5 @@
-Task: document the 8GB-minimum-for-patching requirement for the hardened golden
-images and raise a docs MR. Context below so you understand how we got here.
+The golden-repo ClamAV (clamav-nextgen, pinned 1.5.4) is built x86_64-only — EPEL is disabled in the golden build, so there's no aarch64 package to install. This blocks the RHEL 10.2 ARM golden image (SCSEC-8913), which fails at the clamav install step (Nessus runs serially after clamav, so the whole ARM build is gated on it).
 
-THE ISSUE (STOI-12284):
-Hardened CDN2 golden images OOM / kernel-panic during a full in-place update
-(apt/dnf upgrade) on small instances. Reporter David McGregor; recurs on 4GB
-boxes. It's intermittent, not a hard threshold.
+Ask: build ClamAV for aarch64 and publish it to the golden repo, at version 1.5.5 rather than a 1.5.4 rebuild — 1.5.5 patches CVE-2026-76422 and CVE-2026-76411, which affect the current 1.5.4. Build both arches at 1.5.5 so x86_64 also moves off the vulnerable version. Ref: github.com/Cisco-Talos/clamav/releases/tag/clamav-1.5.5
 
-WHAT WE FOUND (instrumented repro):
-- Ruled out the initramfs rebuild and the old linux-fips-headers-5.15.0-186
-  package - measured, neither is memory-heavy.
-- Ran a full upgrade on 4 fresh 4GB boxes, all passed clean with ~3GB free.
-  David gets it ~1 in 3; 8GB always works for him.
-- The OOM signature is not app RAM (killed procs at anon-rss:0, swap free) -
-  it's unreclaimable memory pressure from a write storm, not headroom exhaustion.
-
-WHAT JOHN + STEVE SAID:
-- John: it's the hardening's audit/logging. On the build servers the main OOM
-  culprit was tons of audit/syslog writes flooding auditd; reworking to stop the
-  flood fixed it. Team won't bake an image change unless something we ship is the
-  actual cause - otherwise consumer optimizes or we document.
-- Steve (owns the audit config): document an 8GB minimum. That's the call.
-
-THE DECISION TO DOCUMENT:
-Hardened FIPS/STIG golden images need >=8GB RAM for a full in-place update. The
-hardening's audit/logging spikes memory writes during a full patch and can
-intermittently OOM/panic instances under 8GB; 8GB clears it reliably. It's a
-documented requirement, not an image defect - cutting audit coverage to fit
-smaller instances would weaken compliance. Applies to the hardened images
-generally, not one OS.
-
-WHAT TO DO:
-Find where image requirements / known-issues are documented in the golden-images
-docs, add this there, and raise a docs MR matching the existing style. Don't
-guess the location - find the right doc; if there's no obvious requirements/
-known-issues doc, tell me where you'd put it before creating anything. Flag if
-this also needs to land in a separate customer-facing KB outside the repo.
+Once it's in the repo, the role pin and the CINC version check get bumped 1.5.4→1.5.5 and RHEL 10.2 ARM is rebuilt.
