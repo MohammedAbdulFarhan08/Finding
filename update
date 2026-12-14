@@ -1,3 +1,22 @@
-Azure FIPS golden images carry the same build-time GRUB_DEFAULT version-pin as the non-Azure images in STOI-16189, so they likely have the same breakage — after a kernel upgrade the box reboots onto the old kernel. Code-inferred, not yet reproduced.
+New ticket: SCSEC-9507 "Azure FIPS golden images boot old kernel after patch —
+GRUB version-pin" (new sprint, assigned to me). Green light to start.
 
-Azure can't take the 16189 fix (straight pin removal) — on Azure linux-azure outranks linux-azure-fips and the generic kernel isn't purged, so dropping the pin reintroduces the non-fips first-boot that cb6b727e4 fixed. Fix: a flavour-aware default (pin the fips flavour, not a version), validated on a real Azure build (boots newest -fips kernel, FIPS stays enforced), with the InSpec guard bundled.
+Branch/folder: the 16189 branch c5425849-ubuntu-fips-kernel was deleted on merge,
+but reuse the same folder. IMPORTANT — refresh it to current main first (fetch,
+checkout main, pull to origin/main) so we branch off fresh main and not the old
+merged/stale checkout, then cut a new branch there: c5425849-azure-fips-kernel.
+
+The work (same bug family as 16189): Azure FIPS carries the same GRUB_DEFAULT
+version-pin, so likely the same kernel-upgrade breakage — but it can't take the
+straight pin removal we used for non-Azure, because linux-azure outranks
+linux-azure-fips and the generic kernel isn't purged, so dropping the pin
+reintroduces the non-fips first-boot that cb6b727e4 fixed. Fix direction: a
+flavour-aware default (pin the fips flavour, not a version); may be a single
+unified approach.
+
+Investigate first: confirm the Azure fips grub setup + the breakage (reproduce on
+a real Azure build if you can), work out the flavour-aware fix, give me
+risk/blast-radius, and propose before implementing — no commit/push until I
+approve. Validate on a real Azure build: boots the newest -fips kernel after
+upgrade+reboot and FIPS stays enforced (uname -r -fips, fips_enabled=1). Bundle
+any InSpec guard with the roles change, same as 16189.
