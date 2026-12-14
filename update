@@ -1,6 +1,3 @@
-These ARM builds are showing as TCG/slow, but John set up a native ARM KVM
-cluster (no TCG) back in Nov — that's why the Ubuntu ARM build was fast. Check
-whether these RHEL ARM builds are actually scheduled on John's native ARM
-cluster or falling back to an emulated TCG worker. If native and just one worker,
-it's capacity (we wait). If they're on TCG, it's a worker-tag/routing gap to
-raise with John. Just confirm which — don't change anything.
+Azure FIPS golden images carry the same build-time GRUB_DEFAULT version-pin as the non-Azure images in STOI-16189, so they likely have the same breakage — after a kernel upgrade the box reboots onto the old kernel. Code-inferred, not yet reproduced.
+
+Azure can't take the 16189 fix (straight pin removal) — on Azure linux-azure outranks linux-azure-fips and the generic kernel isn't purged, so dropping the pin reintroduces the non-fips first-boot that cb6b727e4 fixed. Fix: a flavour-aware default (pin the fips flavour, not a version), validated on a real Azure build (boots newest -fips kernel, FIPS stays enforced), with the InSpec guard bundled.
