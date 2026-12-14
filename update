@@ -1,3 +1,6 @@
-Fixed, going out in the December release. We dropped the GRUB_DEFAULT version-pin on the non-Azure Ubuntu FIPS images (22.04 Base/Docker — your case — and 24.04), so a patched box now boots the newest fips kernel instead of the old one, with an InSpec check to stop it creeping back.
-
-One flag: the pin's baked in at build time, so your existing Oct-15 instances won't self-fix on a patch — they'll need to redeploy from a December-or-newer image. Azure's the same pin but a different fix, handled separately. Closing this out — shout if anything's off.
+These ARM builds are showing as TCG/slow, but John set up a native ARM KVM
+cluster (no TCG) back in Nov — that's why the Ubuntu ARM build was fast. Check
+whether these RHEL ARM builds are actually scheduled on John's native ARM
+cluster or falling back to an emulated TCG worker. If native and just one worker,
+it's capacity (we wait). If they're on TCG, it's a worker-tag/routing gap to
+raise with John. Just confirm which — don't change anything.
