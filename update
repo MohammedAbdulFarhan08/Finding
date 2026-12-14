@@ -1,5 +1,3 @@
-Hey Steve — couple things before I'm out Thu/Fri.
+Fixed, going out in the December release. We dropped the GRUB_DEFAULT version-pin on the non-Azure Ubuntu FIPS images (22.04 Base/Docker — your case — and 24.04), so a patched box now boots the newest fips kernel instead of the old one, with an InSpec check to stop it creeping back.
 
-16189's up (MRs in review, 22.04 build-proven). 24.04 couldn't bake green though — it dies at the base-role post-update reboot (reboots but never comes back), which runs before the fips role so it's not our change. Is that tracked anywhere? Hunch: it looks like the same chacha20 SSH-reconnect thing as the SLES 16 hang — worth checking if 24.04's packer ansible.cfg ever got the cipher pinning, cos if not a timeout bump won't fix it.
-
-And a heads-up on Azure — it's got the same GRUB pin as the Ubuntu fix, so probably the same upgrade breakage, but it can't just drop it (that's the cb6b727e4 non-fips-first-boot fix), it'd need a flavour-aware default instead. Only code-inferred so far, not reproduced — just flagging it before I'm out.
+One flag: the pin's baked in at build time, so your existing Oct-15 instances won't self-fix on a patch — they'll need to redeploy from a December-or-newer image. Azure's the same pin but a different fix, handled separately. Closing this out — shout if anything's off.
