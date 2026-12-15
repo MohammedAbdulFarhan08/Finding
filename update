@@ -1,35 +1,5 @@
-Task: validate Ubuntu 24.04 Base ARM (SCSEC-8912) across all clouds. It built
-green on aws-commercial on Dec 1 (branch c5425849-ubuntu24-arm, tree
-~/c5425849-ubuntu24-arm), but hasn't been touched since, so the branch is likely
-well behind main. Need to verify gov/esc/gcp/azure and re-confirm aws-com.
+Yes, pivot to main's roles — agreed the branch is superseded, don't rebase/build off it (keep it intact for reference).
 
-Work in this order:
+One thing to watch: main's repo-management uses default-arm64; our proven-green Dec 1 build used default-ports. Main's default-arm64 came from the RHEL/SLES work and has almost certainly never been exercised by a real Ubuntu arm64 build — RHEL doesn't touch Ubuntu's apt reroute. So the aws-com re-confirm off main's roles is the actual test of that path, not a formality. Watch the apt update / repo-management stage closely. If it 403s on arm64, that's a real regression in the unification — stop, capture it, and we fix forward off main rather than reusing the old branch. Don't move to the other clouds until aws-com is green on main's roles.
 
-1. Rebase c5425849-ubuntu24-arm onto current main FIRST, and report what's still
-   unique on the branch vs already absorbed into main — assume a lot may have
-   landed in main from other work since Dec 1. Don't build/validate off a stale
-   branch.
-
-2. CRITICAL gotcha: pt bakes the pipeline config from your LOCAL tree at
-   set-pipeline time. If your local pipelines/concourse and packer trees are
-   behind main, pt will bake a stale/pre-refactor config and the build errors at
-   config interpolation (e.g. vault_variables shape mismatch). So update local
-   pipelines/concourse + packer to current main, rebase the feature branch onto
-   main, THEN re-bake with pt — not just trigger.
-
-3. Re-confirm aws-com green on the rebased branch — the Dec 1 green predates
-   recent merges, don't trust it blind.
-
-4. Then cross-cloud: build Ubuntu 24.04 Base ARM on gov/esc/gcp/azure. On each
-   freshly-created ARM test pipeline, the create-golden job sits "pending"
-   FOREVER because it's gated (passed:) on an upstream create-scs-ubuntu-images
-   seed job that was never run on that pipeline — trigger that upstream seed job
-   first on each new pipeline, or nothing schedules onto a worker.
-
-5. Rebaking a shared pipeline with pt can auto-fire stale "caught-up" collateral
-   builds (other OS variants) — watch for those and abort them so you don't burn
-   shared workers during a release campaign.
-
-Investigate-first on any failure: capture the stage + exact error, STOP, no blind
-retry. On green per cloud, run the scan. No push/MR until my go — this is
-validation.
+Proceed.
