@@ -1,1 +1,5 @@
-Don't prune — that worker's shared and Steve's mid-release, so the prune is his call. Go option 2: abort #11 and re-trigger once, no prune. If it reschedules onto a healthy worker, good. If it wedges again at the same get/volume, STOP — don't loop — we'll let the ATC reap the stalled worker on its own. Collateral stays paused, branch untouched, no other clouds until Base is genuinely green. Tell me where the re-trigger lands.
+That's the answer we needed — default-arm64 works on Ubuntu arm64 off main's roles, no 403, content path clean. Both failures are shared-infra flakes during Steve's release, not our code, so don't keep re-triggering into a flaky pool — it burns release workers and won't tell us anything new.
+
+Hold the build. While the pool settles / the stalled worker gets reaped, do the read-only prep so we can move fast after: check whether main's image-lists already define the Ubuntu 24.04 ARM rows for gov/esc/gcp/azure or whether we need test rows, and confirm the gardener stub is unneeded on current main. Don't trigger anything.
+
+Once the pool's healthy: one clean aws-com run through AMI + scan to lock the green, then the other clouds. Collateral stays paused, branch untouched.
