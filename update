@@ -1,5 +1,1 @@
-Yes, pivot to main's roles — agreed the branch is superseded, don't rebase/build off it (keep it intact for reference).
-
-One thing to watch: main's repo-management uses default-arm64; our proven-green Dec 1 build used default-ports. Main's default-arm64 came from the RHEL/SLES work and has almost certainly never been exercised by a real Ubuntu arm64 build — RHEL doesn't touch Ubuntu's apt reroute. So the aws-com re-confirm off main's roles is the actual test of that path, not a formality. Watch the apt update / repo-management stage closely. If it 403s on arm64, that's a real regression in the unification — stop, capture it, and we fix forward off main rather than reusing the old branch. Don't move to the other clouds until aws-com is green on main's roles.
-
-Proceed.
+Don't prune — that worker's shared and Steve's mid-release, so the prune is his call. Go option 2: abort #11 and re-trigger once, no prune. If it reschedules onto a healthy worker, good. If it wedges again at the same get/volume, STOP — don't loop — we'll let the ATC reap the stalled worker on its own. Collateral stays paused, branch untouched, no other clouds until Base is genuinely green. Tell me where the re-trigger lands.
