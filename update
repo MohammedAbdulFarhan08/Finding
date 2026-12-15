@@ -1,22 +1,35 @@
-New ticket: SCSEC-9507 "Azure FIPS golden images boot old kernel after patch —
-GRUB version-pin" (new sprint, assigned to me). Green light to start.
+Task: validate Ubuntu 24.04 Base ARM (SCSEC-8912) across all clouds. It built
+green on aws-commercial on Dec 1 (branch c5425849-ubuntu24-arm, tree
+~/c5425849-ubuntu24-arm), but hasn't been touched since, so the branch is likely
+well behind main. Need to verify gov/esc/gcp/azure and re-confirm aws-com.
 
-Branch/folder: the 16189 branch c5425849-ubuntu-fips-kernel was deleted on merge,
-but reuse the same folder. IMPORTANT — refresh it to current main first (fetch,
-checkout main, pull to origin/main) so we branch off fresh main and not the old
-merged/stale checkout, then cut a new branch there: c5425849-azure-fips-kernel.
+Work in this order:
 
-The work (same bug family as 16189): Azure FIPS carries the same GRUB_DEFAULT
-version-pin, so likely the same kernel-upgrade breakage — but it can't take the
-straight pin removal we used for non-Azure, because linux-azure outranks
-linux-azure-fips and the generic kernel isn't purged, so dropping the pin
-reintroduces the non-fips first-boot that cb6b727e4 fixed. Fix direction: a
-flavour-aware default (pin the fips flavour, not a version); may be a single
-unified approach.
+1. Rebase c5425849-ubuntu24-arm onto current main FIRST, and report what's still
+   unique on the branch vs already absorbed into main — assume a lot may have
+   landed in main from other work since Dec 1. Don't build/validate off a stale
+   branch.
 
-Investigate first: confirm the Azure fips grub setup + the breakage (reproduce on
-a real Azure build if you can), work out the flavour-aware fix, give me
-risk/blast-radius, and propose before implementing — no commit/push until I
-approve. Validate on a real Azure build: boots the newest -fips kernel after
-upgrade+reboot and FIPS stays enforced (uname -r -fips, fips_enabled=1). Bundle
-any InSpec guard with the roles change, same as 16189.
+2. CRITICAL gotcha: pt bakes the pipeline config from your LOCAL tree at
+   set-pipeline time. If your local pipelines/concourse and packer trees are
+   behind main, pt will bake a stale/pre-refactor config and the build errors at
+   config interpolation (e.g. vault_variables shape mismatch). So update local
+   pipelines/concourse + packer to current main, rebase the feature branch onto
+   main, THEN re-bake with pt — not just trigger.
+
+3. Re-confirm aws-com green on the rebased branch — the Dec 1 green predates
+   recent merges, don't trust it blind.
+
+4. Then cross-cloud: build Ubuntu 24.04 Base ARM on gov/esc/gcp/azure. On each
+   freshly-created ARM test pipeline, the create-golden job sits "pending"
+   FOREVER because it's gated (passed:) on an upstream create-scs-ubuntu-images
+   seed job that was never run on that pipeline — trigger that upstream seed job
+   first on each new pipeline, or nothing schedules onto a worker.
+
+5. Rebaking a shared pipeline with pt can auto-fire stale "caught-up" collateral
+   builds (other OS variants) — watch for those and abort them so you don't burn
+   shared workers during a release campaign.
+
+Investigate-first on any failure: capture the stage + exact error, STOP, no blind
+retry. On green per cloud, run the scan. No push/MR until my go — this is
+validation.
