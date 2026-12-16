@@ -1,5 +1,7 @@
-That's the answer we needed — default-arm64 works on Ubuntu arm64 off main's roles, no 403, content path clean. Both failures are shared-infra flakes during Steve's release, not our code, so don't keep re-triggering into a flaky pool — it burns release workers and won't tell us anything new.
+gov/esc/gcp — let them finish and scan, report green.
 
-Hold the build. While the pool settles / the stalled worker gets reaped, do the read-only prep so we can move fast after: check whether main's image-lists already define the Ubuntu 24.04 ARM rows for gov/esc/gcp/azure or whether we need test rows, and confirm the gardener stub is unneeded on current main. Don't trigger anything.
+Azure: fix-forward is the right call, but confirm before staging:
+1. Verify linux-cloud-tools-virtual genuinely has no arm64 candidate anywhere in Ubuntu's archive — not a routing/tree issue like the default-ports one, and not a different package name on arm64. Quick apt-cache/archive check.
+2. If it's truly not built for arm64, the arch-gate skip is correct (can't install what doesn't exist). But call out the functional impact: those hv daemons do KVP + VSS (app-consistent Azure Backup) on x86 Azure, so arm64 Azure images lose that. Upstream limitation, but it should be a documented decision in the MR/ticket, not a silent drop.
 
-Once the pool's healthy: one clean aws-com run through AMI + scan to lock the green, then the other clouds. Collateral stays paused, branch untouched.
+Stage the arch-gate on branch (azure+aarch64 skip, amd64 byte-identical), but DON'T rebuild yet — show me the diff plus the point-1 confirmation first. Keep azure out of the validated set until it builds green with the fix. No push/MR without my go.
