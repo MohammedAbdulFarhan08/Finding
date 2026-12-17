@@ -1,23 +1,41 @@
-Two things — read-only recon and prep. No fixes applied, nothing launched.
+SCSEC-9154 — fix the ARM bare-metal scan IMDS failure. Investigate/prep only, nothing applied.
 
-1) On the existing ARM build cluster (the hosts John handed us, qemu-arm.images.scs.sap),
-   READ-ONLY — it's a live build cluster, so do NOT add/remove firewall rules, restart
-   services, or change anything. Just capture: the arm64 Ubuntu 24.04 iptables backend
-   (iptables -V, update-alternatives --display iptables — nft vs legacy), iptables/ufw
-   package versions, whether the xt_owner / owner match module is present, and the current
-   ufw/iptables ruleset for reference. This confirms the backend + what's there. If you
-   can't reach the cluster, say so and stop — don't launch anything.
+DIAGNOSIS (confirmed): the scan-golden job fails because the openscap step that fetches EC2
+instance metadata to set the AWS region ("Get the EC2 instance metadata facts for region")
+can't reach IMDS (169.254.169.254) — it times out. Cause: a ufw/iptables rule (added by the
+qemu-build-host role via config-firewall.yml, in before.rules) DROPs IMDS traffic for the build
+user's uid via an owner/--uid-owner match. The build and the scan both connect as the same
+default_user (ubuntu), and that openscap task has NO become, so it runs as exactly the uid the
+rule blocks. The scan trips its own image's IMDS block.
 
-2) Lock the diagnosis from the repo (no live box): confirm the failing openscap "Get the
-   EC2 instance metadata facts for region" task has no `become` (runs as var.default_user)
-   while its sibling "Configure the AWS CLI region" has become: true, and that the firewall
-   rule's baked --uid-owner uid is the default_user's. The failed scan already proves
-   default_user is blocked, so code + that failure is the confirmation.
+WHY ONLY OUR IMAGE HITS THIS (confirmed with John, who owns this): the IMDS block is INTENTIONAL
+and exists ONLY on qemu build-host images — it stops the nested QEMU guests from reaching IMDS
+during the build (the guest runs on the qemu host, not in the cloud, so it must be blocked and
+fall back; without it, builds fail). Regular golden images don't carry the rule, so their scans
+reach IMDS fine. Our image IS a build-host image (it carries the qemu-build-host role — it's the
+one becoming the ARM build cluster), so it carries the block, and it's the first build-host image
+to run through the normal scan path, which is why only ours trips it.
 
-3) PREPARE fix A (do NOT apply): gate the openscap ec2_metadata_facts region task to run
-   only when AWS_REGION/AWS_DEFAULT_REGION is absent, so the redundant IMDS call is skipped
-   in-pipeline (region's already in the env, CLI honors env over config). Rule stays
-   untouched. Confirm it's behavior-preserving on the other clouds (still falls back to IMDS
-   where env region isn't set). Show me the diff. No MR, no apply until I approve.
+CRITICAL — DO NOT TOUCH THE FIREWALL RULE. John confirmed it's correct and load-bearing for the
+build. Do not remove it, do not change its uid scoping, do not edit config-firewall.yml. The fix
+is entirely scan-side.
 
-Skip launching any c7g.large / metal — we don't need the root-over-block answer for fix A.
+THE FIX (prepare as a diff, do NOT apply): make the openscap region step not depend on IMDS when
+the region is already known. test.pkr.hcl already injects AWS_REGION / AWS_DEFAULT_REGION into the
+scan env, and the AWS CLI honors those env vars over anything `aws configure set region` writes
+from the IMDS fetch — so that IMDS call is redundant whenever the region env is present. Gate the
+IMDS metadata fetch to run ONLY when the region env var is absent. Net: on our build-host image
+(and any image that blocks IMDS) the scan stops making the doomed IMDS call and uses the env
+region; on regular-image scans the region is unchanged, so it's behavior-neutral.
+
+CONSTRAINTS:
+- This is in the openscap role, which runs on ALL clouds — the change must be behavior-preserving
+  where the region env var is NOT set (those paths keep the existing IMDS fallback). Show that in
+  the diff.
+- Work out the implementation yourself (how to read the env region and gate the task) — I don't
+  need file-level prescriptions, just the right minimal change.
+- Diff ONLY. No commit, no push, no MR, no apply until I approve.
+- After I approve: the plan is to get it green across the clouds (the openscap scan passing on the
+  ARM build-host image AND regular-cloud scans unaffected) BEFORE any MR. Don't call anything green
+  until you've seen it pass.
+- On any failure, capture the exact stage + error and STOP — no blind retry.
