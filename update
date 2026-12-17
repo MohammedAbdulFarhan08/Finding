@@ -1,1 +1,5 @@
-#1's good. On #2 — agreed, pre-existing all-arch bug and the control's correct, good you didn't weaken it. It's Steve's call since it touches the mission-essential ipv6 exemption, so I'm flagging it to him. Go ahead and stage the proposed 99-zzz- fix on the branch for discussion — staged only, NOT applied, clearly marked as a proposal. The arm metal build holds until the team lands the fix; real shared blocker, not our code. I'll handle the Steve note.
+Change of plan on #2 — we're doing the fix ourselves, not handing it to Steve. config-ipv6 already intends to disable ipv6 on build hosts; the sort order just defeats its own intent, so this is un-breaking the task, not a design change.
+
+First confirm config-ipv6 is gated to qemu/build-host images only and can't touch cloud images (so we're sure we're not overriding base's mission-essential ipv6 on the fleet). If that holds, apply the 99-zzz fix, rebuild the arm metal image, and confirm it goes green through the scan this time.
+
+Note in the MR description that the ipv6 fix is a general all-arch bug (latent on x86 too, just never scanned), not arm-specific. Roles-only, no InSpec change — the existing control's already correct. Show me the rebuild result before any MR.
