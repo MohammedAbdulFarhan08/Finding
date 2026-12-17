@@ -1,5 +1,19 @@
-Change of plan on #2 — we're doing the fix ourselves, not handing it to Steve. config-ipv6 already intends to disable ipv6 on build hosts; the sort order just defeats its own intent, so this is un-breaking the task, not a design change.
+Before we talk MR, two things.
 
-First confirm config-ipv6 is gated to qemu/build-host images only and can't touch cloud images (so we're sure we're not overriding base's mission-essential ipv6 on the fleet). If that holds, apply the 99-zzz fix, rebuild the arm metal image, and confirm it goes green through the scan this time.
+1) Blast-radius / regression check on the three changes on branch c5425849-arm-metal-qemu
+   (install-packer arm64 stat path, python-venvs arch-aware inspec control, config-ipv6
+   99-zzz drop-in). For EACH change, confirm whether anything OFF aarch64 changes behavior.
+   I expect: install-packer and python-venvs are no-ops on x86 (arch-conditional, x86 path
+   unchanged), and the only all-arch delta is the ipv6 99-zzz drop-in, which now actually
+   disables ipv6 at runtime on x86 qemu-build-host / x86 qemu metal images where the sort
+   bug had left it live. Confirm or correct that, and specifically check whether anything on
+   the x86 build-host path depends on ipv6 being up (build-host networking, any role later in
+   the run that reaches out over ipv6). Investigate and report — don't change anything.
 
-Note in the MR description that the ipv6 fix is a general all-arch bug (latent on x86 too, just never scanned), not arm-specific. Roles-only, no InSpec change — the existing control's already correct. Show me the rebuild result before any MR.
+2) Prove it where it matters: rebuild the x86 QEMU metal image off this same branch and take
+   it through the inline scan. That's the same image class on the other arch, so it's the real
+   test that the all-arch ipv6 change didn't regress x86. Show me the result.
+
+Don't touch regular cloud image pipelines — those don't run the qemu-build-host role, so they're
+out of scope for these changes. No MR until both the aarch64 build (#1, in progress) and this x86
+rebuild are green and I've said go. On any failure, capture the exact stage + error and STOP.
