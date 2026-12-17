@@ -1,50 +1,13 @@
-SCSEC-9154 — land the fix for the ARM build-host scan IMDS failure. I want the full, final
-picture in one pass: your best self-verified recommendation + the diff + the blast-radius proof
-+ the test plan — not a list of options for me to pick from. Take all the time you need;
-correctness and safety beat speed here. Investigate and prepare only — nothing applied.
+Approved on the approach — it's the right fix. One change before you apply: loosen the IMDS-block
+detection regex so it doesn't depend on `-j DROP` immediately following the destination. Match the
+IP and DROP on the same line without requiring adjacency (e.g. 169\.254\.169\.254/32.*-j\s+DROP),
+so a future reformat of the rule can't silently disable the fix and reintroduce the failure.
 
-Where we are (so you have the whole picture):
-- scan-golden on the ARM build-host image fails because the openscap region step
-  (ec2_metadata_facts) runs as the build-user uid, which the qemu-build-host firewall rule DROPs
-  from IMDS.
-- That rule is INTENTIONAL and load-bearing — confirmed with John: it exists only on qemu
-  build-host images to keep the nested guests off IMDS during the build (without it, builds fail).
-  Our image is a build-host image (carries the qemu-build-host role — it's the one becoming the
-  ARM build cluster), which is why it's the first to trip this in a scan. DO NOT TOUCH THE RULE.
-- The first idea (skip the fetch / use env region) was found UNSAFE on re-check: the region also
-  feeds the openscap UPLOAD — aws s3 cp runs as root, region from /root/.aws/config (via
-  `aws configure set region`), creds from the instance profile via IMDS-as-root. ansible.cfg
-  doesn't SendEnv, so packer-injected env only reaches a task via an explicit environment: block.
-  clamav uploaded fine on the same scan because it sources creds+region from env and never touches
-  IMDS. So openscap is the IMDS-dependent outlier, and whether root reaches IMDS on this image is
-  unconfirmed.
-- AWS_REGION/AWS_DEFAULT_REGION are injected into the openscap provisioner on every cloud and the
-  in-build path, so any change to the region/upload logic potentially touches all clouds, not just
-  the ARM path.
+Then apply the diff to c5425849-arm-metal-qemu, add the CHANGELOG entry, and run step 2: re-run
+only scan-golden on the ARM build-host image. Confirm the region step makes no IMDS call, the SSG
+scan runs, and all three uploads actually LAND in S3 → job fully green. On any failure, capture the
+exact stage + error and STOP.
 
-What I want from you:
-- You have a free hand on the approach — pick whatever is genuinely the safest, most correct fix.
-  Weigh the alternatives yourself; don't just run with the first one.
-- Non-negotiables: the firewall rule stays untouched; NO regular-cloud scan (any non-build-host
-  image, any cloud) may change behavior — prove that path by path; and the fix must be robust, not
-  leave a fragile IMDS dependency that could resurface when this image later runs as the actual
-  build cluster.
-- Trace the FULL region + credentials + upload path end to end, on every cloud it touches and the
-  in-build path — confirm where region and creds actually come from for each openscap aws command
-  on the target.
-- Re-evaluate your own recommendation at least 2-3 times before coming back — challenge it the way
-  you challenged the first diff (what breaks, what's assumed, what's unconfirmed). If something can
-  only be settled on a live box, use a cheap throwaway (non-metal) and terminate it immediately;
-  otherwise prefer conclusive repo evidence.
-
-Come back in ONE pass with:
-- Your single recommended fix, and why it beats the alternatives you considered.
-- The diff.
-- A path-by-path blast-radius analysis proving regular-cloud scans are byte-identical and only the
-  build-host scan path changes.
-- The test plan to prove it green (build-host scan passes AND a regular scan is unaffected) before
-  any MR.
-- Anything still genuinely unconfirmed, called out plainly.
-
-Guardrails: diff + plan only — no commit, push, MR, or apply until I approve. Don't call anything
-green until you've seen it pass. On any failure, capture the exact stage + error and STOP.
+Do NOT run step 3 yet — propose the specific non-build-host pipeline/image you'd use for the
+regular-scan regression check and wait for my go. No MR until both step 2 and step 3 are green and
+I've said so.
