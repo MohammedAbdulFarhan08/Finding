@@ -1,1 +1,28 @@
-hey, hit something on the first arm metal scan for 9154 — the openscap ec2_metadata_facts step fails cause imds (169.254.169.254) times out on the c7g.metal scan instance. everything else on the box is fine, apt + clamav db + s3 upload all worked, only the link-local imds blackholes. checked metadata_options in test.pkr.hcl and theyre identical to x86 (hop 1, imdsv2 required), and your c6i.metal scans pass this same step with that exact config. so im down to either the arm64 24.04 base not installing the imds route (option 121 / netplan) or a c7g.metal networking thing. you built the x86 qemu metal path that works — did you do anything special for imds on metal, or seen this before? was gonna spin up a c7g.metal to diff the route table but figured id ask you first in case you already know
+New info from John that changes the diagnosis: the team DELIBERATELY blocks IMDS
+(169.254.169.254) via a ufw/iptables rule scoped to a user (uid 1000), so cloud-init can't
+reach IMDS during the build and uses its fallback — without it cloud-init errors and builds
+fail. On x86 it blocks only uid 1000, so the openscap scan (root) still reaches IMDS and
+passes. On arm64 the scan ALSO can't reach IMDS → the rule is over-blocking. John's read: the
+iptables/nftables/ufw backend differs on arm so the uid-scoped rule doesn't scope right. This
+is image-side and ours — NOT a routing issue. Do NOT launch the c7g.metal probe; not needed.
+
+Investigate and propose only, no changes:
+1. Find the IMDS-block rule in the roles — the ufw/iptables drop-in that blocks 169.254.169.254
+   for uid 1000 (ufw before/after rules, iptables owner --uid-owner match). Which role applies
+   it, and is it build-time-only or baked into the shipped image?
+2. Determine the iptables backend on the arm64 Ubuntu 24.04 golden image vs x86 — iptables-nft
+   vs iptables-legacy (update-alternatives --display iptables, iptables -V), and whether the
+   owner match (xt_owner / --uid-owner) and the ufw drop-in render and apply the same on arm.
+   Leading theory: arm is on nft (or the owner match isn't effective), so the drop matches more
+   than uid 1000 and blocks IMDS for root/the scan too.
+3. Confirm cheaply if you need a live box: a NON-metal c7g.large from the arm64 golden AMI
+   (NOT c7g.metal — the rule is image-baked and arch-dependent, not metal-dependent). Show the
+   actual ruleset (iptables-save / nft list ruleset), the backend, ufw status, and whether root
+   can curl IMDS vs uid 1000. Compare against x86.
+4. Propose a fix that makes the rule scope correctly on arm (uid 1000 only) so the scan (root)
+   reaches IMDS — PRESERVE the intended behavior. Do NOT just remove the rule; removing it
+   brings back cloud-init build failures and drops the IMDS-from-unprivileged-user protection.
+
+Guardrails: this rule is on ALL clouds and BOTH arches, so any change is high blast radius — it
+must not alter x86's working behavior and needs testing across the arm clouds. No changes, no
+apply, no MR until I approve. Report findings + proposed fix.
