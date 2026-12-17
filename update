@@ -1,1 +1,5 @@
-Go — run the bake. Fast-forward local pipelines/concourse + packer to origin/main first, then pt --arm. Watch for collateral and tell me before aborting anything; trigger the upstream seed job if the create sits pending. Stop when it's queued (or on any failure) with status, and on green boot-test before any MR.
+Go on both, with a clear split:
+
+#1 (python-venvs) — yes, fix it. Test-only control assuming the deadsnakes system-package layout; aarch64 uses uv and the venvs all passed, so the capability's there. Make the control arch-aware, done.
+
+#2 (ipv6) — investigate first, DON'T patch, and do NOT "fix" the control to pass. The control is correct — ipv6 is actually live at runtime (disable_ipv6=0), the exact thing config-ipv6 exists to prevent (the az/MSAL hang). So the system is wrong, not the test. Read 99-zz-net-ipv6.conf and check a recent x86 QEMU scan to confirm whether it's pre-existing on x86 (it probably is). If it's an ordering bug where the zz STIG drop-in overrides 99-disable-ipv6.conf, that's a real role fix hitting all QEMU builds — high blast radius, shared hardening — so stage it, don't apply, and if it's pre-existing/x86-affecting, flag it to the team like the reboot one rather than patching on arm. Show me what you find before any change.
