@@ -1,5 +1,1 @@
-Two things:
-- Branch name: use c5425849-arm-metal-qemu — our branches start with c5425849-, off main. Abandon the stale c5425849-arm-metal.
-- Yes, include the install-packer.yml:98 arch-conditional fix — it's a real arm64 arch-hardcode (stat pinned to linux_amd64, so it re-installs the plugin every build on arm64), the arm64 plugin exists upstream, and it's a 1-line amd64-byte-identical change. Worth doing while we're enabling arm64.
-
-Rest of the plan's good — start at step 1 and stop before the bake for my confirm, as planned.
+Go — run the bake. Fast-forward local pipelines/concourse + packer to origin/main first, then pt --arm. Watch for collateral and tell me before aborting anything; trigger the upstream seed job if the create sits pending. Stop when it's queued (or on any failure) with status, and on green boot-test before any MR.
