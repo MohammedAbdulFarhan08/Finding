@@ -1,31 +1,5 @@
-Context: SAP Sovereign Cloud "Security Golden Images" team (Jira SCSEC, GitLab group Golden Images). Repos you'll work in: ansible/roles, packer, infrastructure, pipelines/concourse, inspec-image-tests. Fresh session, no memory of other work — everything you need is below; verify against the repos/Jira rather than trusting me.
+Two things:
+- Branch name: use c5425849-arm-metal-qemu — our branches start with c5425849-, off main. Abandon the stale c5425849-arm-metal.
+- Yes, include the install-packer.yml:98 arch-conditional fix — it's a real arm64 arch-hardcode (stat pinned to linux_amd64, so it re-installs the plugin every build on arm64), the arm64 plugin exists upstream, and it's a 1-line amd64-byte-identical change. Worth doing while we're enabling arm64.
 
-TASK: Build and validate the Bare-Metal ARM (aarch64) Ubuntu 24.04 image — ticket SCSEC-9154. This is the hardened golden image that the ARM QEMU build cluster will eventually run on. Deliver it via MR(s) to main (never a releases branch) once it builds green and boot-checks out. Do NOT do the cluster rebuild itself — that's a separate ticket (9156); your job is just to produce the image.
-
-WHAT THE IMAGE IS:
-- It's the Ubuntu 24.04 "QEMU" image-list row — the metal build-host image, not a per-cloud cloud image. Name renders Golden-Metal-CDN2-SCS-Ubuntu-24.04-QEMU; application_preset base; partition aws_metal (the row also lists openstack_metal, but OpenStack has no arm64 flavor, so arm builds only on aws_metal); enable_fips true; architecture needs [x86_64, aarch64] on the row (confirm it's there).
-- It's "the base image PLUS the qemu-build-host role" — that role is applied by a packer dynamic provisioner gated on "qemu" being in the image name. So building this = base hardening + the qemu-build-host role, on aarch64, through the aws-metal pipeline.
-- Build command: pt --clouds=aws-metal --code-prefix=$HOME/<your tree> --arm (pipeline aws-metal-testing-c5425849). The build runs on the ARM bare-metal workers (native KVM).
-
-CRITICAL — what's already done vs. what's new:
-- The Ubuntu 24.04 BASE arm64 support is ALREADY in main and proven green across all clouds (build + scan): base grub-efi-arm64, the apt default→default-arm64 reroute, nessus 11.2.4 arm64, ssm/cloudwatch arm64, FIPS + STIG on aarch64, and an azure hyper-v daemons arch-gate. So the BASE layer is solid — don't redo it.
-- The net-new risk is the qemu-build-host role on aarch64. That role installs the build toolchain (packer, qemu/kvm, vault, aws/azure/gcloud/openstack CLIs, azcopy, python) and does host tuning (cpu governor, kvm halt-poll, dirty-page writeback sysctls, hourly logrotate override, weekly reboot timer, firewall). It has NOT been run on aarch64 before. Known warning: some of those tasks were hand-added on the x86 hosts without testing (the logrotate override and the dirty-page sysctls especially), so treat the whole role as untested on arm64 — expect amd64-hardcoded package URLs/binaries (vault and the python setup are the likely trouble spots) and arch assumptions. Fix any arm64 gaps the same arch-conditional way the base agents were fixed: aarch64 branch, amd64 byte-identical.
-
-THE OLD BRANCH IS LIKELY STALE:
-- There's an old branch c5425849-arm-metal from when this was first staged, but main has moved a lot since and absorbed all the Ubuntu arm64 base support independently. Don't build off the stale branch — work off current main. You can diff the old branch to see if anything on it is still unique, but assume main is the source of truth.
-
-VAULT:
-- The aws-metal pipeline needs its build secret. Copy the existing aws-metal secret (core-images/aws-metal-testing/vault_variables) and ADD "arm_instance_ip": "qemu-arm.images.scs.sap" — that's the ARM build cluster the build targets. The build-user (ec2-user) swap is handled in the pipeline (temporary until a golden ARM metal host exists), so arm_instance_ip is the only addition.
-
-GOTCHAS (hard-won on the base ARM work, spelled out since you're cold):
-- pt bakes the pipeline config from your LOCAL tree at set-pipeline time. A stale local pipelines/concourse or packer tree bakes stale/pre-refactor config and the build errors at config interpolation. So update local pipelines/concourse + packer to current main, rebase your branch onto main, THEN re-bake with pt — not just trigger.
-- On a freshly-created ARM test pipeline, the create job can sit "pending" forever because it's gated (passed:) on an upstream create-scs-ubuntu-images seed job that was never run there. Trigger that upstream seed job first.
-- ARM builds run native KVM on a limited pool of arm64 bare-metal workers, so creates serialize and a full build is ~1h — that's capacity, not a hang.
-- Re-baking a shared pipeline with pt can auto-fire stale "caught-up" collateral builds — watch the queue and tell me before aborting anything.
-
-HOW I WANT YOU TO WORK:
-- Investigate first and tell me what you find — especially the qemu-build-host role's arm64 readiness and its blast radius (that role affects every metal build host, x86 included, so a careless change there is high-impact). Propose before implementing; implement only after I approve. No commit/push/MR without my go.
-- If a build fails, capture the stage + exact error and STOP — no blind retries.
-- On green, boot-test the image on the ARM metal cluster before any MR, same discipline as the base work.
-- No destructive cloud ops (deleting images/resources) without asking me first.
-- Keep summaries short and factual; never call a build green unless you've seen it pass.
+Rest of the plan's good — start at step 1 and stop before the bake for my confirm, as planned.
