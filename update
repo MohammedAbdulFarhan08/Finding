@@ -1,16 +1,10 @@
-Your read on the no_log finding is right, and the sequencing is correct — validate #3 with full
-upload visibility first, then add no_log as a logging-only follow-up. Go ahead with the conditional
-no_log (true only on the build-host path, false/byte-identical on regular) + the stale-comment fix
-AFTER #3 is green.
+Both answers good. no_log approach approved (conditional; re-verify with security-review before the
+MR, literal-true fallback if needed). Step-3 target approved: ubuntu-22.04-base on
+aws-commercial-testing-c5425849 — valid control, and the fast green baseline beats a slow 24.04
+create.
 
-One check: confirm the CONDITIONAL no_log actually clears the HIGH finding. If the scanner wants a
-literal `no_log: true`, flag it — making it literal only changes logging on regular images (not
-execution or what lands in S3), so we can accept that if forced, but I want to know which it is
-before the MR.
+Run step 3 only after #3 is green. Before re-pointing that pipeline's roles to c5425849-arm-metal-qemu,
+confirm you've got no RHEL-ARM work live on it, and revert it to c5425849-rhel-arm right after the run.
 
-Step 3 unchanged: prep it now (confirm aws-commercial-testing-c5425849 is OURS before re-pointing
-its roles — if shared, STOP and flag), but run it only after #3 is green.
-
-When #3 lands, confirm: the region step made ZERO IMDS calls AND all three uploads actually LANDED
-in S3. For step 3: openscap_imds_blocked=false, the IMDS fetch actually ran, and uploads used the
-instance-profile path. No MR until both #3 and step 3 are green and I've said so.
+When #3 lands, confirm the two criteria (zero IMDS calls on the region step + all three uploads landed
+in S3). No MR until both #3 and step 3 are green and I've said so.
