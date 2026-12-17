@@ -1,10 +1,12 @@
-Both answers good. no_log approach approved (conditional; re-verify with security-review before the
-MR, literal-true fallback if needed). Step-3 target approved: ubuntu-22.04-base on
-aws-commercial-testing-c5425849 — valid control, and the fast green baseline beats a slow 24.04
-create.
+Approved — apply the one-liner. The diagnosis and fix are proven locally, that's the standard.
 
-Run step 3 only after #3 is green. Before re-pointing that pipeline's roles to c5425849-arm-metal-qemu,
-confirm you've got no RHEL-ARM work live on it, and revert it to c5425849-rhel-arm right after the run.
+1. Add read_whole_file: true to the detect task on c5425849-arm-metal-qemu + CHANGELOG bump.
+   First confirm the scan pipeline's ansible version supports read_whole_file (added in
+   ansible-core 2.11); if it's unavailable, stop and tell me — fallback is slurp + regex_search
+   instead of the find module.
+2. Re-run only scan-golden #4 on the ARM build-host image. On #4, confirm the detection ENGAGED:
+   openscap_imds_blocked=true, the "Assemble env-based AWS settings" task ran (not skipped), the
+   region fetch skipped (zero IMDS), and all three uploads actually landed in S3.
+3. On any failure, capture exact stage + error and STOP.
 
-When #3 lands, confirm the two criteria (zero IMDS calls on the region step + all three uploads landed
-in S3). No MR until both #3 and step 3 are green and I've said so.
+no_log hardening and step 3 stay gated exactly as before — after #4 is green, on my word.
