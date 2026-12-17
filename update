@@ -1,54 +1,33 @@
-Context: we're bringing up the first aarch64 bare-metal golden image (SCSEC-9154,
-Ubuntu 24.04 QEMU metal, built on aws_metal / c7g.metal). ARM and ARM-metal are our
-team's to own — John handed us the ARM cluster side. The image is built, hardened, and
-PASSED the inline cinc-auditor compliance scan — that's green and done. The problem is
-the separate scan-golden job on the aarch64 metal scan instance: it fails in the openscap
-role at the `ec2_metadata_facts` task — EC2 IMDS (169.254.169.254) blackholes for ~24s,
-so the role's `aws configure set region` call fails and the play errors (exit 2).
+Good — the hop-limit theory is correctly falsified, don't touch metadata_options. The
+remaining split is: image-side (our aarch64 golden image missing/mis-scoping the link-local
+169.254.169.254 route) vs c7g.metal platform-specific IMDS reachability. Everything else on
+the failing box egressed fine (apt, clamav, s3 rc=0) — ONLY the link-local IMDS address
+blackholed, which smells image-side (a bad/missing link-local route), but confirm with
+evidence, don't assume.
 
-Evidence this is an instance/infra config issue, NOT our image or code:
-- On the SAME scan instance, before the IMDS step, everything else networked fine: apt
-  cache update, clamav fresh DB download, and the aws s3 cp of clamav results all
-  succeeded (rc=0). Only the raw IMDS query times out.
-- The openscap role has an empty diff vs main on our branch — we didn't touch it. It hits
-  IMDS only to `aws configure set region`, which isn't even needed for the upload (clamav
-  uploaded fine on env-provided region/creds).
-- The x86 QEMU metal scan instances pass this exact openscap step (scans #9 and #10 ran
-  full 2h green). So x86 metal works and aarch64 metal doesn't — the two are on different
-  launch-template / instance configs, and the new aarch64 one is missing whatever makes
-  x86 work.
+Step 1 — FREE, do this now: in the packer + roles repos, compare how the aarch64 vs x86
+Ubuntu 24.04 build configures networking on the golden image — netplan YAML, cloud-init
+network config, systemd-networkd/renderer, and any base/hardening tasks that touch routes,
+link-local, udev net rules, or the default interface. I want to know if the aarch64 path
+produces a different network/route config than x86 that could drop or mis-scope the
+169.254.169.254 link-local route. Report what you find. Change nothing.
 
-Leading hypothesis — confirm or falsify, do NOT assume: the on-metal scan runs inside a
-KVM guest (kvm-acceleration), so IMDS is an extra network hop. If the aarch64 scan
-instance's launch template has the IMDSv2 PUT response hop limit at 1 while x86 is at 2+,
-IMDS from the guest blackholes while normal NAT'd egress still works — which matches the
-symptom exactly.
+Step 2 — needs my explicit go (cloud op, costs money): if Step 1 is inconclusive, PROPOSE
+launching one standalone c7g.metal from the aarch64 golden AMI and one c6i.metal from the
+x86 golden AMI as a control, same subnet the scan uses, short-lived, terminated right after.
+On each capture and compare:
+  - ip route get 169.254.169.254  and  ip -4 route show   (does the IMDS route exist / via what)
+  - ip addr / link state
+  - IMDSv2 token:  curl -sv -X PUT http://169.254.169.254/latest/api/token
+      -H "X-aws-ec2-metadata-token-ttl-seconds: 21600"   (connects vs times out)
+  - /etc/netplan/*.yaml, cloud-init status --long, networkctl status, renderer in use
+  - dmesg ENA/network-driver lines
+Don't launch anything until I approve — lay out the plan and wait.
 
-INVESTIGATE and PROPOSE only — no changes yet:
-1. In the infrastructure Terraform repo, find where the QEMU-metal scan-phase instances /
-   launch templates are defined — both the x86 metal and the aarch64 metal paths (could be
-   two resources or one module parameterized by arch).
-2. Confirm these live in OUR team's infra (the golden-images / ARM infra we own), not a
-   resource another team's pipeline manages. If it's not ours, STOP and tell me — we'll
-   flag it rather than edit it.
-3. Diff the IMDS/MetadataOptions between the working x86 metal and the failing aarch64
-   metal: HttpPutResponseHopLimit, HttpTokens, HttpEndpoint. Tell me the actual delta —
-   don't assume it's the hop limit.
-4. Sanity-check that the scan really runs in a nested / KVM-guest context (to confirm the
-   hop-count theory), and whether this template feeds ONLY the aarch64 scan instance or
-   anything else (blast radius).
-5. Propose the MINIMAL change to bring the aarch64 config to parity with the working x86
-   one. Keep IMDSv2 required (HttpTokens=required) — do NOT disable IMDS or weaken the
-   token requirement — and set the hop limit to the minimum that works (match x86, likely
-   2), not an arbitrary high value.
+Decision tree:
+- aarch64 image MISSING / differing link-local route or netplan/cloud-init vs x86 → image-side,
+  ours → propose the image fix (base/netplan), no change yet, report.
+- routes identical and IMDS still fails only on c7g.metal → metal/platform-specific → report
+  the evidence; we decide the path then, don't fix blindly.
 
-Then stop and show me: the two definitions, the delta, the blast radius, and your proposed
-change. No commit, no push, no MR, and no terraform apply until I approve — infra changes
-go through the pipeline, not a local apply.
-
-After I approve and it's applied through the proper path, re-run ONLY the scan-golden job
-on the aarch64 metal and confirm it clears the openscap IMDS step and goes fully green. If
-it STILL fails at the same IMDS task after the parity change, that falsifies the hop-limit
-theory — STOP, capture the exact stage + error, and investigate the alternatives (route to
-169.254.169.254, IMDS endpoint disabled, guest networking) before any further change. Don't
-blind-retry.
+No terraform, no apply, no MR, nothing triggered. Investigate and report.
