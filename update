@@ -1,7 +1,5 @@
-hey — heads up on that arm halt-poll thing. the control was failing on the arm build-host image. turns out on arm64 kvm is built into the kernel, so the modprobe.d setting never applies — it only works for loadable modules. so halt_poll_ns stayed at the default and the check failed.
+hey — wanted your eyes on this before it goes to the channel. the arm halt-poll control was failing on the arm build-host image. turns out on arm64 kvm is built into the kernel, so the modprobe.d setting never applies — it only works for loadable modules. so halt_poll_ns stayed at the default and the check failed.
 
-fixed it with a small boot service that sets it to 0 at startup, same idea as your cpu-performance.service. its arm-only, x86 build hosts are untouched.
+fixed it with a small boot service that sets it to 0 at startup, same idea as your cpu-performance.service. arm-only, x86 build hosts untouched. re-scanned on metal and it came back green — the write worked, so no cmdline needed.
 
-re-scanned on metal and it came back green — the write worked, so no need for the kernel cmdline route.
-
-its in !537 (the 9154 bundle, with the openscap imds fix). if you can look at the qemu-build-host parts lmk, and if youd rather do it via kernel cmdline just say and ill switch it
+its in !537 (the 9154 bundle, with the openscap imds fix). the halt-poll bits are in your qemu-build-host role, so i wanted you to look before i put it up for review — youre closest to this one. and if youd rather it go the kernel cmdline route, just say and ill switch it
