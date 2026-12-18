@@ -1,10 +1,5 @@
-Scan #5 green, confirmed — step 2 done. Do both, no_log first:
-1. Apply the conditional no_log on the 3 openscap upload tasks + fix the stale parent-no_log
-   comment, push, and re-run security-review on that diff to confirm it clears. Literal-true
-   fallback only if it doesn't. No scan needed for this.
-2. Then kick step 3 — the regular-scan regression (ubuntu-22.04-base on aws-commercial-testing-
-   c5425849). First confirm no RHEL-ARM work is live on that pipeline before re-pointing its roles
-   to c5425849-arm-metal-qemu, run it, confirm openscap_imds_blocked=false + IMDS fetch ran +
-   instance-profile upload (byte-identical path), then revert roles to c5425849-rhel-arm right
-   after.
-No MR until step 3's green and I say so.
+Prove the 000170 is right. Paste the first ~10 "## Version" headers from inspec-image-tests'
+CHANGELOG-SCS.md ON MAIN (not my branch), top to bottom, so I can see the real latest version.
+If they run up to 2.9-000169, then 000170 is correct and the "149" was just a stale Latest-Version
+pointer. If the real headers actually stop at 2.9-000149, then 000170 is wrong — it should be
+000150 — fix it. Show me the raw headers, don't just assert the number.
