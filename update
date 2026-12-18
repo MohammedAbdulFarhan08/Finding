@@ -1,49 +1,16 @@
-SCSEC-9154 — ARM metal build-host image: get it fully green through scan-golden, in as FEW
-re-bake/re-scan cycles as possible. The IMDS/openscap fix is validated and DONE — do not
-disturb it. I want the complete picture of what's left in ONE pass: every blocker, root-caused,
-with a proposed fix for each and proof nothing else is affected. Take the time you need;
-investigate and propose only, nothing applied.
+Approved — plan and fix both. Proceed:
 
-Context:
-- On scan #4 (commit f32768a53) the IMDS fix worked end-to-end: detection engaged
-  (openscap_imds_blocked=true via read_whole_file), region fetch skipped, SSG scan passed 90.7%,
-  all three uploads landed in S3. That work is PROVEN — leave it untouched.
-- #4 then errored at the cinc-auditor InSpec stage with 2 control failures:
-  1. packages-no-critical-cve — 2 pending security updates (libtalloc2, python3-talloc). Looks
-     like a package-currency timing gap (baked ~14:00 UTC, update landed ~21:00 UTC), but confirm
-     it's timing vs a real update-step/repo miss.
-  2. qemu-build-host-kvm-halt-poll — modprobe drop-in present but runtime halt_poll_ns=500000
-     (default), expected 0. Likely because kvm is built into the arm64 kernel so modprobe options
-     never apply; would need a kernel cmdline or boot-time sysfs approach. Confirm the built-in
-     theory and whether the param is runtime-writable.
+1. Make the aarch64-ONLY halt-poll change in the qemu-build-host role: keep the existing
+   modprobe.d write (both arches), add an aarch64-gated boot one-shot that writes 0 to
+   /sys/module/kvm/parameters/halt_poll_ns when present and writable — mirror the existing
+   cpu-performance.service pattern exactly. x86 stays modprobe.d-only (byte-identical). Do NOT
+   touch openscap/IMDS, and do NOT add any GRUB handling. Apply + CHANGELOG, and show me the
+   diff before the re-bake.
+2. Then the single create #8 → scan #5 cycle: the re-bake picks up talloc + current --security
+   AND bakes the halt-poll fix.
+3. On scan #5 confirm: halt-poll control passes (runtime halt_poll_ns=0), packages-no-critical-cve
+   clears, OpenSCAP still ≥89% gate, and the full InSpec suite is green. If the sysfs write didn't
+   take (param read-only), that's the GRUB-cmdline fallback signal — capture it and STOP, don't
+   thrash.
 
-What I want — free hand on how, but cover all of it:
-1. DON'T fix one, re-scan, hit the next, repeat — that's too slow. Surface EVERY blocker up front:
-   pull the COMPLETE InSpec results from scan #4 (all failing controls, not just the 2 that tripped
-   the wrapper), AND proactively audit the rest of the InSpec suite and the remaining scan-golden
-   stages for OTHER arm-specific gaps that will likely fail on this image once we're past these —
-   controls or steps that assume x86, loadable modules, x86-only paths, GRUB/boot assumptions, etc.
-   I want the full list of what stands between us and green, including what's still unexercised
-   because the build errored before reaching it.
-2. For each real blocker, root-cause it and propose the safest, most correct fix — weighing the
-   alternatives yourself (e.g. fix-the-role vs carve-out-the-test), with your reasoning.
-3. NON-NEGOTIABLE: nothing you propose may affect the x86 build hosts (they pass today) OR the
-   validated ARM openscap/IMDS work. Scope every fix to the arm path, prove x86 is byte-identical,
-   and prove the openscap/IMDS fix is untouched.
-4. Re-evaluate your own recommendations 2-3 times before coming back — challenge each fix the way
-   you challenged the openscap diff (what breaks, what's assumed, what's unconfirmed, does it
-   actually make the control pass AT RUNTIME on the scanned instance). If something can only be
-   settled on a live box, use a cheap throwaway and terminate it; prefer repo/log evidence where
-   it's conclusive.
-
-Come back in ONE pass with:
-- The complete blocker list: current InSpec failures + predicted arm-specific gaps in later/
-  unexercised stages, each root-caused.
-- A proposed fix per blocker, with the alternatives you rejected and why.
-- A blast-radius proof per fix: x86 untouched, openscap/IMDS fix untouched, only the arm
-  build-host path changed.
-- What's still genuinely unknown (stages not yet exercised), called out plainly, so we know what
-  the next re-scan still has to prove.
-
-Guardrails: investigate + propose only — no commit, push, MR, apply, or re-bake until I approve.
-On anything you run, if it fails, capture the exact stage + error and STOP.
+GRUB cmdline is fallback only, not the first move.
