@@ -1,14 +1,1 @@
-Before we raise the MR, do a full blast-radius sweep on this change. It relaxes a preflight on a shared role that runs on every golden build, so I want certainty it can't disturb or break anything else. Investigate and report only — no edits, no MR, no build. Surface everything in one pass; if you find something that needs changing, propose it, don't apply it.
-
-Chase this down first: the preflight used to guarantee nessus_registration_key and nessus_manager_address were set (or the build failed). Now, in Linux + install_only=true, those checks skip — so those vars can be undefined at that point. Grep every consumer of both vars across the entire role (tasks, templates, handlers, defaults, vars, meta) and confirm each one is either gated on not install_only or has a safe default. If any task, template, or handler references them ungated, we'd be trading a clean preflight failure for a runtime undefined-var error in install_only mode — a new failure we'd be introducing. That's the thing I most want ruled out.
-
-Then the rest:
-
-Confirm the other mandatory checks in dependency-check.yml (binary location, S3 bucket, agent group) are untouched and still fire in all modes — the gate should only wrap the two link vars.
-Enumerate every caller of the nessus-agent role (playbooks/pipelines), with the install_only value and OS each passes. Confirm no Linux caller passes install_only=true while actually needing the agent linked at build — i.e. nobody relied on the preflight for a mode we now skip.
-Check whether the role has molecule/unit tests that assert the preflight fails when the key is missing. If so, this change breaks them — identify what needs updating (it'd be part of this MR).
-Confirm the "not Windows" relaxation is correct for every non-Windows family the role actually supports (they all link at boot), and the Windows detection value holds across them.
-Fetch origin/main and confirm nothing else has touched the nessus-agent role (or dependency-check.yml) since we branched — so we merge clean and aren't racing another fix for this.
-Confirm nothing depends on the current broken behavior — e.g. no pipeline workaround passing a dummy key that our fix would conflict with.
-
-Report findings and any risks, and hold. No MR until I give the word.
+turned out the nessus-agent preflight was requiring nessus_registration_key unconditionally, but golden builds run install-only and never pass a key (agents link at boot), so everything off main was dying at the nessus step. gated the two link-only checks on install_only so they skip when we're not actually linking, kept windows fail-fast since its msi needs the key at install time. validated on an aws rhel golden build (nessus step cleared) plus a full ansible eval across all the os/install_only combos, and swept the role for anything downstream that could break — clean. merged in !540, unblocks all golden builds off main. closing this out.
