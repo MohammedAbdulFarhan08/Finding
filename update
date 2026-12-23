@@ -1,5 +1,78 @@
-hey — wanted your eyes on this before it goes to the channel. the arm halt-poll control was failing on the arm build-host image. turns out on arm64 kvm is built into the kernel, so the modprobe.d setting never applies — it only works for loadable modules. so halt_poll_ns stayed at the default and the check failed.
+SCSEC-9156 — "Align ARM cluster with x86". Working folder: ~/c5425849-arm-cluster
+(branch name: c5425849-arm-cluster). I'll share the Jira ticket and the links John gave me
+separately. This is a fresh session, so here's everything you need. Take your time and get it
+right. Investigate and propose first; don't change anything yet.
 
-fixed it with a small boot service that sets it to 0 at startup, same idea as your cpu-performance.service. arm-only, x86 build hosts untouched. re-scanned on metal and it came back green — the write worked, so no cmdline needed.
+SETUP CHECK FIRST: confirm ~/c5425849-arm-cluster is a fresh copy of current main across the
+golden-images repos (I created it by copying ~/main). If it's stale or anything's off, tell me
+before doing anything else. Create the c5425849-arm-cluster branch only in the repos you end
+up needing to change.
 
-its in !537 (the 9154 bundle, with the openscap imds fix). the halt-poll bits are in your qemu-build-host role, so i wanted you to look before i put it up for review — youre closest to this one. and if youd rather it go the kernel cmdline route, just say and ill switch it
+THE TICKET: "Align the ARM cluster with the changes and configuration used on the X86 cluster.
+Use the Bare Metal ARM Ubuntu 24 Golden Image as the base." Story, Epic "QEMU Cluster
+Optimization", reporter John Mulcahy, assignee me.
+
+WHAT WE KNOW:
+- There are two QEMU/Packer build clusters, defined in infrastructure
+  terraform/aws/commercial/management/layer-02/qemu_build_hosts.tf, each behind its own Route53
+  weighted round-robin record:
+  - x86_64: 5 bare-metal hosts booting the PRE-BAKED golden-metal AMI (qemu-build-host role baked
+    in) → qemu.images.scs.sap. m6i.metal is the target; m5.metal is a stopgap because us-east-2
+    had no m6i/c6i metal capacity (AWS case open).
+  - aarch64: 2x c7g.metal (Graviton) booting STOCK Ubuntu 24.04 → qemu-arm.images.scs.sap.
+  So the core of this ticket is moving the ARM cluster off stock Ubuntu onto the golden ARM metal
+  image, the same model x86 uses: stateless hosts rebuilt from the golden image and rotated each
+  release (monthly is the goal).
+- The golden ARM image now exists and passes scan-golden end to end:
+  Golden-Metal-CDN2-SCS-Ubuntu-24.04-QEMU (aarch64), built via the aws-metal pipeline
+  (pt --clouds=aws-metal --code-prefix=<tree> --arm). Fixes that made it pass (merged to main):
+  openscap sources creds+region from env on build-host images (the role's ufw rule DROPs IMDS for
+  the build user's uid, which is intentional so nested guests can't read host creds; don't touch
+  it), and kvm halt_poll_ns is set to 0 at boot on arm64 by an aarch64-only one-shot service,
+  because on arm64 kvm is built into the kernel and the modprobe.d setting doesn't apply. The
+  image is NOT yet in a production image-list. Only a test-pipeline entry exists, so productionizing
+  it may be part of this work.
+- John's x86 cluster has a lot of stability work on top of the base image that has to carry over
+  to ARM: a striped GP3 /home/build mount (two disks at max throughput, since disk throughput was
+  the team's biggest build bottleneck; each pipeline gets a unique path under /home/build),
+  root-disk throughput tuning, audit-log fixes (builds write heavy audit logs to /dev/shm), an
+  hourly logrotate timer override, dirty-page writeback sysctls, /home growth at first boot, an
+  hourly S3→~/iso ISO sync timer, and a credential-free model (IMDS instance profile only, no
+  secrets on disk). Some of this lives in the qemu-build-host role, some in infrastructure.
+- Known ARM gap to check: qemu-build-host's qemu-kvm control hardcodes qemu-system-x86_64 and only
+  passes on arm because the metapackage pulls the x86 emulator. Confirm an ARM build host can
+  actually run aarch64 guests natively (qemu-system-aarch64, KVM, AAVMF/UEFI firmware) before it's
+  trusted as a build host.
+- Today the ARM pipeline side treats the ARM cluster as the "old setup" (stock Ubuntu, a different
+  login user, cluster target resolved from Vault shared/qemu-build-clusters). Find everything that
+  points at or special-cases the ARM cluster (pipelines, packer, Vault, pt) so the switch doesn't
+  break ARM builds.
+- John walked me through this on a call, but I didn't capture all of it. So DON'T rely only on
+  what I've written. Reconstruct the full picture of "what x86 has that ARM doesn't" from the
+  source of truth: qemu_build_hosts.tf and its git history, John's recent MRs/commits on the x86
+  cluster (e.g. the 5-host metal cutover, the striping/throughput/logrotate/audit work, the
+  sci-qemu host config), the qemu-build-host role, and the docs under
+  documentation/engineering/infrastructure/build-hosts (aws-qemu-build-host.md, clusters.md,
+  sci-qemu-build-host.md). John's reference pipeline is aws-metal-testing-c5406745, and his build
+  command was: pt --clouds=aws-metal --code-prefix=~/main --arm
+- John wants me trained on how he builds the metal images and cluster, so I'm not the only one
+  who knows it. Explain things as you go, at an engineer level.
+
+WHAT I WANT BACK (one complete pass, re-check your own findings 2-3 times before reporting):
+1. How the x86 cluster is actually built and run today, end to end: image → Terraform → Route53 →
+   host config → how builds land on it → how hosts get rotated.
+2. The current state of the ARM cluster, and a complete gap list of x86 vs ARM: every difference,
+   where it lives (repo/file), and whether it's arch-neutral or needs ARM-specific handling.
+3. A proposed plan to align ARM, ordered and broken into reviewable pieces, with the blast radius
+   of each piece, plus how we validate each one before anything touches the live cluster.
+4. How infrastructure changes are applied here (I believe there's a "no local terraform apply"
+   rule and an infra pipeline being built). Tell me the sanctioned path, don't assume one.
+5. Open questions only John can answer, as a short list I can take to him.
+
+HARD RULES:
+- The ARM cluster is LIVE and the team's ARM builds run on it. No terraform apply, no
+  replacing/terminating/rebooting hosts, no Route53 or Vault changes, no pipeline re-bakes on
+  shared pipelines. Read-only only until I approve a specific step.
+- x86 cluster and x86 builds must stay byte-identical. Scope every change to ARM.
+- No commit, push or MR without my go. Roles + inspec changes get bundled and tested together.
+- If anything you run fails, capture the exact stage + error and STOP. No blind retries.
