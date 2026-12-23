@@ -1,24 +1,14 @@
-Before any MR — two things to lock down. No MR, no retry, and don't touch the two failing controls (separate ticket). Just verify and report back.
+Before we raise the MR, do a full blast-radius sweep on this change. It relaxes a preflight on a shared role that runs on every golden build, so I want certainty it can't disturb or break anything else. Investigate and report only — no edits, no MR, no build. Surface everything in one pass; if you find something that needs changing, propose it, don't apply it.
 
-1. Confirm the 2 InSpec failures are pre-existing and unrelated to our change.
-The scan failed on clamav-nextgen (freshclam.conf mode 0644 vs wanted 0600) and repository-management (dnf.conf/yum.conf missing localpkg_gpgcheck=0). Our diff only touches nessus-agent's dependency-check, so it physically can't produce that state — but I want it confirmed, not just reasoned.
+Chase this down first: the preflight used to guarantee nessus_registration_key and nessus_manager_address were set (or the build failed). Now, in Linux + install_only=true, those checks skip — so those vars can be undefined at that point. Grep every consumer of both vars across the entire role (tasks, templates, handlers, defaults, vars, meta) and confirm each one is either gated on not install_only or has a safe default. If any task, template, or handler references them ungated, we'd be trading a clean preflight failure for a runtime undefined-var error in install_only mode — a new failure we'd be introducing. That's the thing I most want ruled out.
 
-Don't confirm by rebuilding on plain main — main currently dies at the nessus-agent step (the bug we're fixing), so it'll never reach the InSpec scan to compare against. That route's a dead end right now. Confirm it build-free instead; any one of these is enough:
+Then the rest:
 
-the most recent RHEL-8.10-Base scan record from before Dec 21 (pre-regression) — were these 2 controls already red?
-or read the clamav-nextgen and repository-management roles on main — do they actually enforce freshclam.conf 0600 and localpkg_gpgcheck=0? If the roles don't set that state, the drift is pre-existing and independent of us.
-or check whether these 2 are already in a known-failures / waiver baseline the full pipeline applies but our trimmed test smoke didn't.
+Confirm the other mandatory checks in dependency-check.yml (binary location, S3 bucket, agent group) are untouched and still fire in all modes — the gate should only wrap the two link vars.
+Enumerate every caller of the nessus-agent role (playbooks/pipelines), with the install_only value and OS each passes. Confirm no Linux caller passes install_only=true while actually needing the agent linked at build — i.e. nobody relied on the preflight for a mode we now skip.
+Check whether the role has molecule/unit tests that assert the preflight fails when the key is missing. If so, this change breaks them — identify what needs updating (it'd be part of this MR).
+Confirm the "not Windows" relaxation is correct for every non-Windows family the role actually supports (they all link at boot), and the Windows detection value holds across them.
+Fetch origin/main and confirm nothing else has touched the nessus-agent role (or dependency-check.yml) since we branched — so we merge clean and aren't racing another fix for this.
+Confirm nothing depends on the current broken behavior — e.g. no pipeline workaround passing a dummy key that our fix would conflict with.
 
-Report which method and the actual evidence.
-
-2. Verify the Windows scoping in 820fc8a by eye.
-The RHEL smoke build only exercised the Linux path, so the Windows logic in that commit is still unverified. Paste the actual resulting when expression from dependency-check.yml after 820fc8a, and confirm it produces exactly this:
-
-Linux + install_only=true → key checks SKIP (the fix)
-Linux + install_only=false → key checks FIRE
-Windows + install_only=true → key checks FIRE
-Windows + install_only=false → key checks FIRE
-
-i.e. Windows must fail-fast in both states. And confirm the OS check matches the role's existing Windows-detection idiom — correct fact and case (e.g. ansible_os_family is "Windows" capitalized on a Windows host), not a hand-rolled string that never matches the real value.
-
-Then hold — report both, no MR until I give the word.
+Report findings and any risks, and hold. No MR until I give the word.
