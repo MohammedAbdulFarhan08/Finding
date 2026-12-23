@@ -1,7 +1,31 @@
-Golden image builds off main fail at the nessus-agent step with Missing mandatory passed variable 'nessus_registration_key'. Build and hardening complete clean up to that point.
+Cold start — you have no prior context, so here's everything.
 
-Root cause: commit 5350ce6 (merged Dec 21) moved the nessus linking key out of code and into Vault (shared/ path) — intentional, part of the vuln-scan remediation ("keys out of code"). As part of that change, nessus-agent/dependency-check.yml now requires nessus_registration_key unconditionally. But all packer golden builds pass nessus_install_only=true with no registration key — the agents link at boot via scs-security-autoconfig, not at build time — so the check fails and the build dies.
+We build hardened "golden images" with Packer + Ansible roles. The nessus-agent role has a preflight file nessus-agent/dependency-check.yml that validates required variables before the role runs.
 
-Scope: any golden build off main, all clouds/arches. Release branch unaffected — releases/202612a predates the commit.
+A recent change broke all golden image builds off main. Commit 5350ce6 (merged Dec 21, Florian Lentes) moved the Nessus linking/registration key out of the code and into Vault (a shared/ path) — deliberate, a vulnerability-scan remediation ("no secrets hardcoded"). As part of it, dependency-check.yml now requires nessus_registration_key (and likely nessus_manager_address) unconditionally.
 
-Fix: gate the nessus_registration_key (and nessus_manager_address) requirement in dependency-check.yml on not (nessus_install_only | bool) — the same pattern configure-linux.yml already uses for the actual linking.
+The problem: every Packer golden build runs the nessus-agent role with nessus_install_only=true and passes no registration key. These images are templates — the Nessus agent links to its manager at first boot via scs-security-autoconfig, not at build time, so no key is needed during the build. With the new unconditional check, every golden build off main now dies at the nessus-agent step with Missing mandatory passed variable 'nessus_registration_key'.
+
+Key detail: the same role's configure-linux.yml already gates the actual linking on not (nessus_install_only | bool) — it already knows not to link when install_only is set. The dependency-check just wasn't updated to match.
+
+Jira: SCSEC-9689.
+
+Goal: make dependency-check.yml require the registration key (and manager address, if required there) only when we're actually going to link — gate it on not (nessus_install_only | bool), mirroring the pattern configure-linux.yml already uses. When install_only is true, skip those requirements so the build proceeds.
+
+Hard constraints — do not violate:
+
+Do NOT reintroduce any hardcoded key or secret. The Vault-sourced key from 5350ce6 stays exactly as-is — this is a security remediation, keep it intact.
+Do NOT make the build pull the key in and register at build time. install-only golden images link at boot by design. The fix is purely to skip the key requirement when install_only — not to source a key.
+The install_only=false path (real linking) must be UNCHANGED — the key is still required there. Verify this explicitly.
+Target main. Do not touch any releases branch.
+x86 and all previously validated builds must be unaffected apart from the intended fix (which only removes a false failure). Confirm the change is behavior-neutral when install_only is false.
+
+Workflow:
+
+Start fresh: pull main, then cp -a ~/main ~/c5425849-nessus-installonly-gate, and make the branch there (name starting c5425849-). Work in the roles repo where nessus-agent/ lives. Don't branch off anything already checked out.
+Investigate first: read dependency-check.yml, configure-linux.yml, main.yml and the relevant defaults; confirm the exact variables required and how configure-linux gates linking. Re-check your own understanding 2–3 times before proposing.
+Blast-radius analysis: this role runs on every build/cloud/arch — confirm the change only relaxes the install_only path and changes nothing when install_only is false.
+Then STOP and propose: the diff, your reasoning, and the blast radius. Do not implement or commit until I approve.
+After approval + implementation: assess whether any InSpec coverage is warranted. I expect this is roles-only with no InSpec change, but you make the call — if it spans InSpec, bundle and test both together (roles first, inspec after a fresh image builds).
+Validation: propose how to prove it — ideally a golden build off this branch that clears the nessus-agent step with install_only=true and no key. Don't kick a build until I say go.
+No MR until a build is green AND I tell you to raise it. Target main. On any failure, capture the exact stage + error and STOP — no blind retries.
