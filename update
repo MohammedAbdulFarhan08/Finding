@@ -1,3 +1,7 @@
-morning! quick one, our golden builds off main are dying at the nessus-agent step, missing registration key. tracked it to florian's recent change that pulls the linking key from vault instead of hardcoding it. the dependency-check now wants nessus_registration_key no matter what, but our packer golden builds pass nessus_install_only=true with no key, so it just blows up. agents link at boot anyway so they don't even need it at build time.
+Golden image builds off main fail at the nessus-agent step with Missing mandatory passed variable 'nessus_registration_key'. Build and hardening complete clean up to that point.
 
-far as i can tell it'll hit anything built off main, not just arm, since they all build the same way, but i've only actually seen it on my build so far. one-line fix, gate that check on not install_only like configure-linux already does. florian's back monday, wanna raise it now or hold for him?
+Root cause: commit 5350ce6 (merged Dec 21) moved the nessus linking key out of code and into Vault (shared/ path) — intentional, part of the vuln-scan remediation ("keys out of code"). As part of that change, nessus-agent/dependency-check.yml now requires nessus_registration_key unconditionally. But all packer golden builds pass nessus_install_only=true with no registration key — the agents link at boot via scs-security-autoconfig, not at build time — so the check fails and the build dies.
+
+Scope: any golden build off main, all clouds/arches. Release branch unaffected — releases/202612a predates the commit.
+
+Fix: gate the nessus_registration_key (and nessus_manager_address) requirement in dependency-check.yml on not (nessus_install_only | bool) — the same pattern configure-linux.yml already uses for the actual linking.
