@@ -1,16 +1,11 @@
-Proceed with P0 ONLY — build + validate the golden ARM-metal QEMU image off current main on your
-OWN c5425849 test pipeline (flip create_image in your test image-list QEMU row, point
-test_c5425849_build.yml at main, pt --clouds=aws-metal --code-prefix=~/c5425849-arm-cluster --arm,
-trigger the seed, watch). Boot-test the resulting AMI on a THROWAWAY c7g.metal — confirm native
-aarch64 KVM guest launch, FIPS, UEFI. This is zero blast radius: do NOT touch the live ARM cluster,
-terraform, Vault, or any shared pipeline. On any failure capture exact stage+error and STOP.
-
-Decisions so you don't wait on me (bake for the later phases, but STOP and show me before P1/P2):
-- install-packer.yml user fix: gate aarch64-ONLY, x86 byte-identical — do NOT make the shared change.
-- Keep ARM at its current 2-host / 1-AZ footprint; this ticket aligns config, not scale.
-- Converge the ARM disk model on x86's striped scratch + 100 GB root.
-- ARM stays c7g.metal (m5.metal is an x86-only stopgap).
-- Defer productionizing the image-list row — separate follow-up, not needed to align the cluster.
-- HARD HOLD on terraform: no apply, local OR pipeline, until I've reviewed the plan and approved.
-  When you reach the infra step, push to infrastructure main and show me the auto plan for layer-02
-  — we do NOT local-apply a shared live layer.
+Before flagging anyone — read-only, settle escalate-vs-fix-ours:
+1. Scope: do x86 QEMU-metal builds off main hit the same nessus_registration_key failure since
+   playbooks 5350ce6 (12-21)? Check recent x86 QEMU/metal results and/or trace the var flow.
+2. Intended wiring: post-5350ce6, how is nessus_registration_key SUPPOSED to reach the nessus-agent
+   play on each path — cloud/aws-ebs (controller has Vault) vs QEMU-metal (credential-free host)?
+   Is there an intended injection (e.g. the Concourse worker passing linking_key as a packer/ansible
+   var into the build) that the aws-metal/QEMU path is simply missing, or does 5350ce6 just assume a
+   Vault-capable controller the credential-free QEMU path can't satisfy?
+Read-only — change nothing, wire no token onto the build host. Report: (a) the scope, and (b) whether
+the fix is "Florian's change must handle the credential-free QEMU path" (escalate) or "the aws-metal/
+QEMU pipeline should pass the key as a var like other paths do" (our wiring to complete). Then STOP.
