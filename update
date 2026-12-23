@@ -1,11 +1,3 @@
-Before flagging anyone — read-only, settle escalate-vs-fix-ours:
-1. Scope: do x86 QEMU-metal builds off main hit the same nessus_registration_key failure since
-   playbooks 5350ce6 (12-21)? Check recent x86 QEMU/metal results and/or trace the var flow.
-2. Intended wiring: post-5350ce6, how is nessus_registration_key SUPPOSED to reach the nessus-agent
-   play on each path — cloud/aws-ebs (controller has Vault) vs QEMU-metal (credential-free host)?
-   Is there an intended injection (e.g. the Concourse worker passing linking_key as a packer/ansible
-   var into the build) that the aws-metal/QEMU path is simply missing, or does 5350ce6 just assume a
-   Vault-capable controller the credential-free QEMU path can't satisfy?
-Read-only — change nothing, wire no token onto the build host. Report: (a) the scope, and (b) whether
-the fix is "Florian's change must handle the credential-free QEMU path" (escalate) or "the aws-metal/
-QEMU pipeline should pass the key as a var like other paths do" (our wiring to complete). Then STOP.
+morning! quick one, our golden builds off main are dying at the nessus-agent step, missing registration key. tracked it to florian's recent change that pulls the linking key from vault instead of hardcoding it. the dependency-check now wants nessus_registration_key no matter what, but our packer golden builds pass nessus_install_only=true with no key, so it just blows up. agents link at boot anyway so they don't even need it at build time.
+
+far as i can tell it'll hit anything built off main, not just arm, since they all build the same way, but i've only actually seen it on my build so far. one-line fix, gate that check on not install_only like configure-linux already does. florian's back monday, wanna raise it now or hold for him?
