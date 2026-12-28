@@ -1,7 +1,10 @@
-P0's done and validated — let's get P1 ready while John's out. He's back in ~4h, so the MR review lands right when he returns.
+Hold off on staging the P2 MR to main. I want to see the real layer-02 plan diff first, but without merging anything or arming an apply — layer-02 is shared with the x86 cluster and apply is all-or-nothing on the whole root, so I'm not putting this in main until John and I have agreed the rotation window.
 
-P1 is the install-packer.yml build-user change: make the build user dynamic/host-adaptive instead of hardcoded, gated aarch64-only so x86 stays byte-identical, bundled with any inspec coverage and tested on both arches. Investigate and propose first — no implementation until I approve, no MR until it's green on both arches and I say so. Don't touch the live cluster, terraform, Vault, or shared pipelines.
+Use the sanctioned plan-only path (the feature-branch test pipeline, or whatever safe plan-only mechanism the pipeline supports) to generate the plan for the ARM qemu_build_hosts.tf change off my branch — never merged to main, never applied.
 
-The thing I most want your analysis on before anything else: is this safe to merge to main before the ARM cluster is rotated onto the golden image? Right now the live ARM build hosts are still stock Ubuntu (user ubuntu); the terraform rotation (a later step) is what moves them to the golden image with ec2-user. So between P1 merging and that rotation, main would carry the new user logic while the live ARM hosts are still ubuntu. Confirm the change is genuinely host-adaptive — a true no-op for the current ubuntu hosts, only changing behavior once the host is actually the golden image — so it can't break live ARM builds in that gap. If it can't be made safe to merge early, say so and we'll sequence it to land with the rotation instead. That ordering question is the first thing to answer.
+What I need from the plan:
 
-Then come back with: the proposed change, how it stays byte-identical on x86, the both-arch test plan, and your verdict on the merge-before-rotation safety. Surface any blockers in one pass.
+Confirm it's scoped to ONLY our 2 ARM instances being replaced (new golden AMI + root 1000→100 GB + the new striped scratch volumes) and the ARM-specific bits — and nothing else. No x86 resources, no unrelated drift from anyone else's changes sitting in layer-02. Since an eventual apply is all-or-nothing on the whole root, anything beyond our 2 ARM instances in that plan is a stop-and-reconcile, not something we apply.
+Flag if the commercial plan chain (layer-00 → 01 → 02) has any pre-existing error blocking the layer-02 plan from generating cleanly.
+
+Don't merge to main, don't trigger any apply, don't touch the live cluster. Just produce the plan, show me the diff, and your read on whether it's cleanly scoped to our change. The real MR-to-main and the coordinated apply wait until I've synced with John on sequencing.
