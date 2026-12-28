@@ -1,10 +1,16 @@
-Hold off on staging the P2 MR to main. I want to see the real layer-02 plan diff first, but without merging anything or arming an apply — layer-02 is shared with the x86 cluster and apply is all-or-nothing on the whole root, so I'm not putting this in main until John and I have agreed the rotation window.
+Before you run this, do a quick re-verification pass on your own approach — just to be safe — then proceed with the plan-only preview if it all holds. I want certainty this touches nothing that already exists and affects no one else.
 
-Use the sanctioned plan-only path (the feature-branch test pipeline, or whatever safe plan-only mechanism the pipeline supports) to generate the plan for the ARM qemu_build_hosts.tf change off my branch — never merged to main, never applied.
+Re-verify these specifically:
 
-What I need from the plan:
+The diff is still strictly ARM-scoped — x86 qemu_metal_* byte-for-byte untouched, nothing in the change reaches outside the ARM section.
+The plan-only path genuinely cannot apply anything or write state — plan refresh only, no apply job ever triggered, the live cluster never touched.
+Nothing you do modifies anything that already exists. Everything you create is new and isolated: the branch (never main), the test pipeline (its own name), the copied Vault secret (new path, read from the existing one but never modifying it), and the variables.yml edit stays local and uncommitted. Confirm each one.
+The one shared touch — the layer-02 state lock — is read-only (plan never writes the shared state), releases cleanly when the plan finishes, and leaves no stale lock if anything errors. A stale lock there would block the x86 team's terraform, so this one matters: if the run errors at any point, check for and clear any lock you left, and report it.
 
-Confirm it's scoped to ONLY our 2 ARM instances being replaced (new golden AMI + root 1000→100 GB + the new striped scratch volumes) and the ARM-specific bits — and nothing else. No x86 resources, no unrelated drift from anyone else's changes sitting in layer-02. Since an eventual apply is all-or-nothing on the whole root, anything beyond our 2 ARM instances in that plan is a stop-and-reconcile, not something we apply.
-Flag if the commercial plan chain (layer-00 → 01 → 02) has any pre-existing error blocking the layer-02 plan from generating cleanly.
+If all four hold, go ahead: push the branch, stand up the test pipeline, run plan-only across layer-00/01/02, capture the layer-02 plan, and report the 00/01 chain health.
 
-Don't merge to main, don't trigger any apply, don't touch the live cluster. Just produce the plan, show me the diff, and your read on whether it's cleanly scoped to our change. The real MR-to-main and the coordinated apply wait until I've synced with John on sequencing.
+Then verify the actual plan against your predicted scope — exactly the 2 ARM hosts replaced + 8 scratch volume creates/attachments + 2 route53 updates, and nothing else. If anything outside that appears — any qemu_metal_*, repo-sync servers, prevent_destroy SGs, layer-00/01 resources, or anyone else's drift sitting in the shared root — STOP and report it, don't go further. Nothing applies regardless, but I want to know if the shared root isn't clean.
+
+Teardown must leave zero residue: destroy the test pipeline, revert the local variables.yml edit, AND delete the copied Vault secret path. Confirm all three are gone at the end.
+
+No merge to main, no apply, ever, in this run. Report: chain health, the layer-02 plan diff, whether it matches the predicted ARM-only scope, and confirmation of clean teardown.
