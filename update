@@ -1,16 +1,26 @@
-Before you run this, do a quick re-verification pass on your own approach — just to be safe — then proceed with the plan-only preview if it all holds. I want certainty this touches nothing that already exists and affects no one else.
+Continuing in this same session — you've already done the P2 terraform plan-only work for SCSEC-9156 in ~/c5425849-arm-cluster. We're now switching to a different phase of the same ticket: P1, the roles + InSpec changes. This is a separate codebase from the terraform — don't touch the infrastructure repo or its branch.
 
-Re-verify these specifically:
+P1 goal — roles + InSpec only, nothing live:
+Recap of where this fits: 9156 moves the ARM QEMU build cluster off stock Ubuntu 24.04 onto the hardened bare-metal ARM golden image (already built + boot-tested). Today the two ARM hosts (c7g.metal) run stock Ubuntu with build user ubuntu; x86 runs the golden AMI with build user ec2-user. After the eventual cutover the ARM hosts boot the golden image and their build user becomes ec2-user too.
 
-The diff is still strictly ARM-scoped — x86 qemu_metal_* byte-for-byte untouched, nothing in the change reaches outside the ARM section.
-The plan-only path genuinely cannot apply anything or write state — plan refresh only, no apply job ever triggered, the live cluster never touched.
-Nothing you do modifies anything that already exists. Everything you create is new and isolated: the branch (never main), the test pipeline (its own name), the copied Vault secret (new path, read from the existing one but never modifying it), and the variables.yml edit stays local and uncommitted. Confirm each one.
-The one shared touch — the layer-02 state lock — is read-only (plan never writes the shared state), releases cleanly when the plan finishes, and leaves no stale lock if anything errors. A stale lock there would block the x86 team's terraform, so this one matters: if the run errors at any point, check for and clear any lock you left, and report it.
+The build-host config lives in the qemu-build-host role (golden-images ansible roles — installs QEMU/KVM, multi-cloud CLIs, Packer, Vault CLI; gated on "qemu" in the image name; runs on aws_metal/openstack_metal), with matching InSpec/CINC controls.
 
-If all four hold, go ahead: push the branch, stand up the test pipeline, run plan-only across layer-00/01/02, capture the layer-02 plan, and report the 00/01 chain health.
+Make the role and its InSpec controls handle the build user dynamically / host-adaptively, so the same role works whether the host's build user is ubuntu (current stock ARM) or ec2-user (golden), WITHOUT changing anything on x86. Gate any ARM-specific path on aarch64 so the x86 render stays byte-identical to today. Bundle the InSpec changes with the role changes.
 
-Then verify the actual plan against your predicted scope — exactly the 2 ARM hosts replaced + 8 scratch volume creates/attachments + 2 route53 updates, and nothing else. If anything outside that appears — any qemu_metal_*, repo-sync servers, prevent_destroy SGs, layer-00/01 resources, or anyone else's drift sitting in the shared root — STOP and report it, don't go further. Nothing applies regardless, but I want to know if the shared root isn't clean.
+Hard constraints:
 
-Teardown must leave zero residue: destroy the test pipeline, revert the local variables.yml edit, AND delete the copied Vault secret path. Confirm all three are gone at the end.
+Investigate first. Map where the build user is currently assumed/hardcoded, the full blast radius (every partition / arch / OS that consumes it), and the risk. Then PROPOSE. Do NOT implement, commit, push, or raise any MR until I approve.
+P1 touches ONLY the roles repo + InSpec. Do NOT touch the infrastructure repo / terraform (qemu_build_hosts.tf) or its branch, the live cluster, Vault, or any shared pipeline.
+x86 and anything already validated must be completely unaffected — prove the x86 output is byte-identical.
+Roles + InSpec tested TOGETHER on a fresh ARM image build before any MR; merge order stays roles first, InSpec after. Target main, never a releases branch.
+Reverify your own approach 2–3 times before proposing, and surface ALL blockers/risks in one pass.
+If any build/test step fails, capture the exact stage + error and STOP — no blind retry.
 
-No merge to main, no apply, ever, in this run. Report: chain health, the layer-02 plan diff, whether it matches the predicted ARM-only scope, and confirmation of clean teardown.
+Critical question I need answered in your proposal:
+Is it SAFE to merge this role change before the ARM hosts are rotated onto the golden image — i.e. while they're still stock Ubuntu with user ubuntu? The role runs against the current cluster too, so it must not break the current stock-Ubuntu ARM hosts (or any x86 host) in the window between merge and the host rotation. Tell me the correct sequencing.
+
+Setup: work in the roles repo and the InSpec repo that already live inside ~/c5425849-arm-cluster. For each of those two repos: make sure it's on main and pulled, then create a new branch starting with c5425849- and work there. Leave the infrastructure repo in this folder exactly as-is (it's on the terraform feature branch for P2).
+
+Build/test reference: build ARM metal images with pt --clouds=aws-metal --code-prefix=~/c5425849-arm-cluster --arm; John's reference metal-testing pipeline is aws-metal-testing-c5406745 (use your own c5425849-suffixed test pipeline).
+
+Start by investigating and come back with your findings + proposed approach.
