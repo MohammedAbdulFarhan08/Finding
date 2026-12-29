@@ -1,3 +1,7 @@
-ok, dug into this — good news first: the NVMe capability did ship in the December release, so it's not missing from the build. the catch is how it's delivered. NVMe only rides the Compute Gallery image version, and the artifact here (…-V2026-12-14-2251) is a managed image, which can't carry the NVMe controller type at all — so on NVMe-only sizes like E8s_v6/Mv3 it'll hard-fail every time, which is what you're hitting.
+morning all — quick heads up i'll be ooo from ~9 to 11:30 est (couple hours), so dropping my update here:
 
-two quick things so i can unblock you fast: 1) can you confirm you're deploying the managed image and not a gallery image version? 2) can you share your subscription id — i want to check whether the NVMe gallery version is actually published into your sub. if it's not, that's on our rollout and i'll get it sorted rather than leave you chasing it.
+9156: the roles + inspec changes for the arm build-host alignment are up for review now (MRs out of draft) — validated on a fresh arm build + scan, x86 render byte-identical.
+15370 (nvme): Lee reopened it — digging in, looks like the nvme capability did ship but it's a gallery/consumption-path thing rather than a build regression, chasing his sub details to confirm.
+also caught a few pre-existing hardening-scan gaps on the ubuntu 24 metal image (not from my change) — logging a separate ticket for those.
+
+back around 11:30, ping me if anything's needed 👍
