@@ -1,7 +1,13 @@
-morning all — quick heads up i'll be ooo from ~9 to 11:30 est (couple hours), so dropping my update here:
+ecurity scoping task — READ-ONLY, change nothing, and do NOT wipe, rotate, or re-sync any cache/mirror/credential (they're evidence).
 
-9156: the roles + inspec changes for the arm build-host alignment are up for review now (MRs out of draft) — validated on a fresh arm build + scan, x86 render byte-identical.
-15370 (nvme): Lee reopened it — digging in, looks like the nvme capability did ship but it's a gallery/consumption-path thing rather than a build regression, chasing his sub details to confirm.
-also caught a few pre-existing hardening-scan gaps on the ubuntu 24 metal image (not from my change) — logging a separate ticket for those.
+Context: public Ansible Galaxy (galaxy.ansible.com) was breached — attackers planted malicious code in collection versions, exposure dating back to ~Dec 7 2026, reportedly targeting GitHub OAuth tokens; the site was taken offline Dec 26. Our team builds golden OS images with Ansible and shipped the December release (202612A, images built ~Dec 14). I need to scope whether we're exposed.
 
-back around 11:30, ping me if anything's needed 👍
+Determine, with evidence (file paths, log lines, versions, timestamps):
+
+How the golden-image build sources Ansible collections — find the requirements/collections manifest, whether versions are pinned, and whether it pulls from upstream galaxy.ansible.com or from a mirror / Automation Hub / git.
+What the December builds actually pulled — from the 202612A build logs, which collection versions were installed and when; flag anything fetched in the Dec 7–26 window.
+Shipped-image blast radius (the key question) — do the installed collections end up in the final shipped image artifact, or are they only present on the build host / provisioner during the build and not shipped to customers? Trace it concretely.
+The ansible-galaxy sync — locate its config, when it last ran, and what collection versions it pulled into our mirror/hub since Dec 7.
+Credential exposure — did the build host / CI have GitHub OAuth tokens or other creds reachable by collection code during builds in the window?
+
+Report a clear verdict: are we exposed on (a) shipped customer images, (b) build-host/CI creds, (c) our synced mirror, or none — with the evidence for each. Propose containment steps but make NO changes.
