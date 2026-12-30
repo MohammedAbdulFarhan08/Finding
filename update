@@ -1,1 +1,12 @@
-Don't save "revised target = NessusAgent-11.2.4-suse15.aarch64.rpm / arch-conditional version bump." That file doesn't exist — verified against Tenable's agent software-requirements docs, SUSE is x86_64-only at every agent version (11.2.x included), unlike RHEL/Ubuntu which do have arm64 agents. The correct state: no SUSE aarch64 Nessus agent exists at any version → hard block → scope decision (drop SLES ARM or ship with a documented Nessus exception), tracked in the gap ticket. The bucket isn't missing an upload; the artifact was never built.
+SLES SP7 ARM (SCSEC-8911) is blocked on Nessus, and it's not something we can fix in code.
+
+Tenable doesn't publish a SLES arm64 Nessus agent at any version — checked both the Tenable feed and our tenable bucket. For contrast, Ubuntu has an arm64 agent (11.2.4, ubuntu1804_aarch64) and RHEL has el8/el9 aarch64, but SLES is x86_64-only, nothing for aarch64 anywhere. So there's just no package to install on the SLES ARM image.
+
+The effect: the SLES SP7 ARM build can't get past the nessus step — and even if we skipped it, the image would ship with no Nessus agent at all, which is a security-posture gap. Everything else on SLES ARM is ready (the only code delta is 3 agent arch-conditionals, staged on branch c5425849-sles-arm), so Nessus is the one thing holding it up.
+
+Since there's no agent to point at, this is a scope call rather than an engineering fix. Two ways to go:
+
+Drop SLES from the ARM scope — the NS-2 ARM cost-savings ask is then covered by Ubuntu + RHEL ARM only.
+Ship SLES ARM with a documented Nessus exception — accept and document the no-agent gap, and carve SLES aarch64 out of the nessus build step + the SSM autoconfig. The remaining work there is small.
+
+Raising this to track the gap and get a direction from the team + product/customer before we take it either way.
