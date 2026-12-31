@@ -1,28 +1,9 @@
-Read-only investigation for SCSEC-9156 ("Align the ARM QEMU build cluster with x86"). Do not make, commit, or push any changes — this is purely investigate-and-propose so we're ready to move once we're unblocked.
+Let's get my personal tools ready to push on c5425849-tools.
 
-Context (assume no prior memory):
+Fix the hardcoded c5406745 path in pt (line 8, CODE_PREFIX) so it uses my own workspace — default ~/main, still overridable — matching how the other scripts use ~/prod/~/main. Check every other script for the same copy-paste leftover.
+Scan everything under personal/syed/ for secrets, tokens, keys, or anything that shouldn't be shared. Flag it, don't commit it.
+Compare the branch against the tools I actually have locally and list anything newer or missing. Don't add them until I say.
+Leave vault-login's OIDC step as-is — minting ~/.vault-token is that script's job.
+Only touch personal/syed/. Follow the repo's CONTRIBUTING.md and run pre-commit on the changes.
 
-We run two QEMU bare-metal build clusters in AWS, each behind its own Route53 weighted record. x86_64 = 5x m6i.metal (currently m5.metal as a capacity stopgap) booting a pre-baked hardened golden-metal AMI → qemu.images.scs.sap. aarch64 = 2x c7g.metal Graviton booting stock Ubuntu 24.04 → qemu-arm.images.scs.sap.
-9156 = move the ARM cluster off stock Ubuntu onto the hardened Bare-Metal ARM Ubuntu 24.04 golden image (already built and boot-tested under SCSEC-9154), and bring the ARM cluster's stability/config work to parity with x86. Same model as x86: stateless, rebuilt/rotated each release.
-The x86 stability work that still has to be replicated on ARM: a striped GP3 /home/build (two disks at max throughput — disk throughput was the team's single biggest build bottleneck; each pipeline gets a unique path under /home/build), root-disk tuning, and audit-log / logrotate fixes.
-
-Where things live:
-
-Terraform: qemu_build_hosts.tf under infrastructure/terraform/aws/commercial/management/layer-02/ — defines both clusters, has code-owner approvals.
-Role: qemu-build-host in golden-images/ansible/roles (the build-host toolchain image).
-Docs: documentation/engineering/infrastructure/build-hosts (aws-qemu-build-host.md, clusters.md, sci-qemu-build-host.md).
-Reference Concourse pipeline to align with: aws-metal-testing-c5406745.
-Work in the ~/c5425849-arm-cluster workspace, infrastructure branch c5425849-arm-cluster.
-
-What I want out of this:
-
-A clear gap analysis: what x86 has (the stability config above, AMI boot, instance/root-disk setup) vs what the ARM cluster/branch has today, item by item.
-A proposed plan to bring ARM to parity, with blast radius called out per change, and anything that could touch x86 or already-validated work flagged.
-Note anything that would need a matching InSpec change, so we can bundle roles + inspec when we actually implement.
-
-Hard constraints:
-
-Read-only. No edits, no commits, no pushes.
-Do not reduce the ARM host root disk from 1000 GB to 100 GB.
-Don't touch, and don't propose anything that risks, the x86 cluster or previously validated work.
-Heads-up (don't try to work around it): the actual apply is blocked on a separate Vault role-path MR Ram raised for layer-01 — layer-02 runs clean. This prep is just so we're ready the moment layer-01 clears.
+Show me the diff first. After my go, commit and push with git push --force-with-lease origin c5425849-tools:c5425849-tools. No MR until I ask.
