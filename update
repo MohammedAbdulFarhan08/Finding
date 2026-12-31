@@ -1,12 +1,28 @@
-SLES SP7 ARM (SCSEC-8911) is blocked on Nessus, and it's not something we can fix in code.
+Read-only investigation for SCSEC-9156 ("Align the ARM QEMU build cluster with x86"). Do not make, commit, or push any changes — this is purely investigate-and-propose so we're ready to move once we're unblocked.
 
-Tenable doesn't publish a SLES arm64 Nessus agent at any version — checked both the Tenable feed and our tenable bucket. For contrast, Ubuntu has an arm64 agent (11.2.4, ubuntu1804_aarch64) and RHEL has el8/el9 aarch64, but SLES is x86_64-only, nothing for aarch64 anywhere. So there's just no package to install on the SLES ARM image.
+Context (assume no prior memory):
 
-The effect: the SLES SP7 ARM build can't get past the nessus step — and even if we skipped it, the image would ship with no Nessus agent at all, which is a security-posture gap. Everything else on SLES ARM is ready (the only code delta is 3 agent arch-conditionals, staged on branch c5425849-sles-arm), so Nessus is the one thing holding it up.
+We run two QEMU bare-metal build clusters in AWS, each behind its own Route53 weighted record. x86_64 = 5x m6i.metal (currently m5.metal as a capacity stopgap) booting a pre-baked hardened golden-metal AMI → qemu.images.scs.sap. aarch64 = 2x c7g.metal Graviton booting stock Ubuntu 24.04 → qemu-arm.images.scs.sap.
+9156 = move the ARM cluster off stock Ubuntu onto the hardened Bare-Metal ARM Ubuntu 24.04 golden image (already built and boot-tested under SCSEC-9154), and bring the ARM cluster's stability/config work to parity with x86. Same model as x86: stateless, rebuilt/rotated each release.
+The x86 stability work that still has to be replicated on ARM: a striped GP3 /home/build (two disks at max throughput — disk throughput was the team's single biggest build bottleneck; each pipeline gets a unique path under /home/build), root-disk tuning, and audit-log / logrotate fixes.
 
-Since there's no agent to point at, this is a scope call rather than an engineering fix. Two ways to go:
+Where things live:
 
-Drop SLES from the ARM scope — the NS-2 ARM cost-savings ask is then covered by Ubuntu + RHEL ARM only.
-Ship SLES ARM with a documented Nessus exception — accept and document the no-agent gap, and carve SLES aarch64 out of the nessus build step + the SSM autoconfig. The remaining work there is small.
+Terraform: qemu_build_hosts.tf under infrastructure/terraform/aws/commercial/management/layer-02/ — defines both clusters, has code-owner approvals.
+Role: qemu-build-host in golden-images/ansible/roles (the build-host toolchain image).
+Docs: documentation/engineering/infrastructure/build-hosts (aws-qemu-build-host.md, clusters.md, sci-qemu-build-host.md).
+Reference Concourse pipeline to align with: aws-metal-testing-c5406745.
+Work in the ~/c5425849-arm-cluster workspace, infrastructure branch c5425849-arm-cluster.
 
-Raising this to track the gap and get a direction from the team + product/customer before we take it either way.
+What I want out of this:
+
+A clear gap analysis: what x86 has (the stability config above, AMI boot, instance/root-disk setup) vs what the ARM cluster/branch has today, item by item.
+A proposed plan to bring ARM to parity, with blast radius called out per change, and anything that could touch x86 or already-validated work flagged.
+Note anything that would need a matching InSpec change, so we can bundle roles + inspec when we actually implement.
+
+Hard constraints:
+
+Read-only. No edits, no commits, no pushes.
+Do not reduce the ARM host root disk from 1000 GB to 100 GB.
+Don't touch, and don't propose anything that risks, the x86 cluster or previously validated work.
+Heads-up (don't try to work around it): the actual apply is blocked on a separate Vault role-path MR Ram raised for layer-01 — layer-02 runs clean. This prep is just so we're ready the moment layer-01 clears.
