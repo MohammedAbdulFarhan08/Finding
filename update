@@ -1,13 +1,11 @@
-In the image-team-tools repo, I want to know what's worth picking up from other people's tooling. Survey and assess only — don't run, copy, or change anything.
+SCSEC-9156 P1 is merged (roles !541, inspec-image-tests !170). Next is the ARM cluster cutover, and the piece I can work without waiting on the layer-01 Vault fix is the production AMI.
 
-My context (so you can judge relevance): I'm on the Security Golden Images team doing mostly ARM golden-image and qemu build-host work — SCSEC tickets, building images via pt on my own testing pipelines, the usual Jira + MR flow. I want tools or prompts that'd actually save me time on that.
+The infrastructure branch c5425849-arm-cluster currently points the ARM cluster at a placeholder AMI. The x86 cluster boots a real pre-baked golden-metal AMI. We built and boot-tested the ARM golden-metal image under SCSEC-9154 (Golden-Metal-CDN2-SCS-Ubuntu-24.04-QEMU), but only on my testing pipeline.
 
-Look at:
+Investigate and propose only — no builds, no changes:
 
-personal/steve/ — especially the prompts/ files (the role/agent prompts like golden-image-architect, packer-engineer, qa-engineer, release-issue-resolver, etc.), plus his bin/, scripts/, terraform/.
-tools/golden-image-agents/ — this is Steve's GIA agent system (CLAUDE.md, AGENTS.md, bin, launchd, lib). Explain what it actually does, how it's wired up, and whether I could realistically run or adopt any of it, and what that'd take.
-tools/image-list-tools/, tools/onboard/, tools/vault/ — quick read on each.
+How does the x86 golden-metal AMI get productionized and published — which pipeline builds it, how it gets a stable AMI name/ID, and how the terraform references it.
+What's the equivalent path to produce a real production ARM golden-metal AMI and wire it into the branch in place of the placeholder.
+Flag anything ARM-specific that the x86 production path doesn't handle.
 
-For anything useful, tell me: what it does, how I'd use it for my work, and whether it's safe to adopt as-is or if it's tied to Steve's own setup (his I-number paths, his creds, his machine) and would need rework first. Rank them by how useful they'd be to me.
-
-Read-only. No running, no copying, propose only.
+Don't touch the c5425849-arm-cluster branch or any uncommitted files. Read-only, propose first.
