@@ -1,9 +1,6 @@
-Let's get my personal tools ready to push on c5425849-tools.
+Looks good. Two things before pushing:
 
-Fix the hardcoded c5406745 path in pt (line 8, CODE_PREFIX) so it uses my own workspace — default ~/main, still overridable — matching how the other scripts use ~/prod/~/main. Check every other script for the same copy-paste leftover.
-Scan everything under personal/syed/ for secrets, tokens, keys, or anything that shouldn't be shared. Flag it, don't commit it.
-Compare the branch against the tools I actually have locally and list anything newer or missing. Don't add them until I say.
-Leave vault-login's OIDC step as-is — minting ~/.vault-token is that script's job.
-Only touch personal/syed/. Follow the repo's CONTRIBUTING.md and run pre-commit on the changes.
+Add a short personal/syed/README.md listing what each tool does, to match what CONTRIBUTING.md asks for. Keep it brief.
+Leave the account IDs and tenant GUID as-is.
 
-Show me the diff first. After my go, commit and push with git push --force-with-lease origin c5425849-tools:c5425849-tools. No MR until I ask.
+Then commit the pt fix plus the README and push with git push --force-with-lease origin c5425849-tools:c5425849-tools. Show me the README first. No MR.
