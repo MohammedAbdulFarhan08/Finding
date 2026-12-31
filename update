@@ -1,11 +1,16 @@
-SCSEC-9156 P1 is merged (roles !541, inspec-image-tests !170). Next is the ARM cluster cutover, and the piece I can work without waiting on the layer-01 Vault fix is the production AMI.
+Continuing SCSEC-9156. P1 is merged to main (roles !541, inspec-image-tests !170). Now I want a clean production ARM golden-metal AMI for the cluster cutover.
 
-The infrastructure branch c5425849-arm-cluster currently points the ARM cluster at a placeholder AMI. The x86 cluster boots a real pre-baked golden-metal AMI. We built and boot-tested the ARM golden-metal image under SCSEC-9154 (Golden-Metal-CDN2-SCS-Ubuntu-24.04-QEMU), but only on my testing pipeline.
+Background (so this is self-contained):
 
-Investigate and propose only — no builds, no changes:
+There's no release pipeline for the QEMU build-host image. Both clusters just pin a self-owned, testing-pipeline-built golden-metal AMI by name in the TF (aws_ami data lookup: most_recent, filter on name, owner self = 848948175220). x86 pins C5406745-Golden-Metal-...; the ARM branch c5425849-arm-cluster pins C5425849-Golden-ARM-Metal-CDN2-SCS-Ubuntu-24.04-QEMU-122322 = ami-00ed3da1b5655bfaf.
+My testing pipeline is aws-metal-testing-c5425849-aarch64. pt bakes config from the local tree, so confirm what's checked out before applying the pipeline.
+Gotcha that drives ordering: the ARM golden-metal image can only be built natively on an aarch64 KVM host — i.e. the current stock Ubuntu ARM cluster. The hardened hosts don't exist until after cutover, so this AMI has to be built now, on the stock hosts, before any swap.
 
-How does the x86 golden-metal AMI get productionized and published — which pipeline builds it, how it gets a stable AMI name/ID, and how the terraform references it.
-What's the equivalent path to produce a real production ARM golden-metal AMI and wire it into the branch in place of the placeholder.
-Flag anything ARM-specific that the x86 production path doesn't handle.
+Tasks (investigate + build only — no infra changes):
 
-Don't touch the c5425849-arm-cluster branch or any uncommitted files. Read-only, propose first.
+Confirm what ami-00ed3da1b5655bfaf was actually built from — my P1 c5425849-qemu-build-user-dynamic validation build (has the packer-plugin fix) or the older 9154 image (pre-fix). Tell me.
+Plan a fresh ARM golden-metal build + scan off current main on my testing pipeline. Before triggering, check nothing else is mid-build on the stock ARM hosts so we don't collide. Show me the plan; trigger only after my go. It ran ~2h last time.
+After the build + scan: confirm the qemu-build-host-packer-plugin control passes and compare failures against the known main baseline. On any failure, give the exact stage and error and stop — no blind retry. Capture the new AMI name + ID.
+Then stage, as a proposal only (no edits, show me the diff), the one-line search_ami_name bump in qemu_build_hosts.tf on c5425849-arm-cluster pointing at the new AMI. Keep the C5425849-Golden-ARM-Metal-... naming convention — don't neutralize it.
+
+Constraints: don't touch the c5425849-arm-cluster branch or any uncommitted files. No commits, pushes, merges, and no terraform apply — the cutover is gated on Ram's layer-01 fix and a coordinated rotation window. Read/build only.
