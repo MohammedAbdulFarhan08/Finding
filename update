@@ -1,6 +1,13 @@
-Looks good. Two things before pushing:
+In the image-team-tools repo, I want to know what's worth picking up from other people's tooling. Survey and assess only — don't run, copy, or change anything.
 
-Add a short personal/syed/README.md listing what each tool does, to match what CONTRIBUTING.md asks for. Keep it brief.
-Leave the account IDs and tenant GUID as-is.
+My context (so you can judge relevance): I'm on the Security Golden Images team doing mostly ARM golden-image and qemu build-host work — SCSEC tickets, building images via pt on my own testing pipelines, the usual Jira + MR flow. I want tools or prompts that'd actually save me time on that.
 
-Then commit the pt fix plus the README and push with git push --force-with-lease origin c5425849-tools:c5425849-tools. Show me the README first. No MR.
+Look at:
+
+personal/steve/ — especially the prompts/ files (the role/agent prompts like golden-image-architect, packer-engineer, qa-engineer, release-issue-resolver, etc.), plus his bin/, scripts/, terraform/.
+tools/golden-image-agents/ — this is Steve's GIA agent system (CLAUDE.md, AGENTS.md, bin, launchd, lib). Explain what it actually does, how it's wired up, and whether I could realistically run or adopt any of it, and what that'd take.
+tools/image-list-tools/, tools/onboard/, tools/vault/ — quick read on each.
+
+For anything useful, tell me: what it does, how I'd use it for my work, and whether it's safe to adopt as-is or if it's tied to Steve's own setup (his I-number paths, his creds, his machine) and would need rework first. Rank them by how useful they'd be to me.
+
+Read-only. No running, no copying, propose only.
